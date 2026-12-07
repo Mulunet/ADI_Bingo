@@ -165,20 +165,20 @@ fun AuthScreen(
                 ) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
-                            selected = state.selectedTab == AuthMethodTab.GOOGLE,
-                            onClick = { viewModel.selectTab(AuthMethodTab.GOOGLE) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            modifier = Modifier.testTag("auth_tab_google")
-                        ) {
-                            Text(strings.googleTab, fontWeight = FontWeight.SemiBold)
-                        }
-                        SegmentedButton(
                             selected = state.selectedTab == AuthMethodTab.PHONE_OTP,
                             onClick = { viewModel.selectTab(AuthMethodTab.PHONE_OTP) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                             modifier = Modifier.testTag("auth_tab_phone")
                         ) {
                             Text(strings.phoneTab, fontWeight = FontWeight.SemiBold)
+                        }
+                        SegmentedButton(
+                            selected = state.selectedTab == AuthMethodTab.GOOGLE,
+                            onClick = { viewModel.selectTab(AuthMethodTab.GOOGLE) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("auth_tab_google")
+                        ) {
+                            Text(strings.googleTab, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -269,6 +269,7 @@ fun AuthScreen(
                                 onValueChange = viewModel::onPhoneNumberChange,
                                 label = { Text(strings.phoneNumberLabel) },
                                 placeholder = { Text(strings.phoneHint) },
+                                supportingText = { Text(strings.phoneDefaultNote) },
                                 leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -285,7 +286,7 @@ fun AuthScreen(
                                     }
                                 },
                                 enabled = !state.isLoading,
-                                colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                                colors = ButtonDefaults.buttonColors(containerColor = BingoAmber),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()

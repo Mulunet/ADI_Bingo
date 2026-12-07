@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -549,7 +549,7 @@ fun LobbyScreen(
                                                     .height(52.dp)
                                                     .testTag("join_by_code_button")
                                             ) {
-                                                Icon(Icons.Filled.Login, contentDescription = null, tint = DeepRoyalViolet)
+                                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = DeepRoyalViolet)
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(strings.joinRoom, color = DeepRoyalViolet, fontWeight = FontWeight.Bold)
                                             }

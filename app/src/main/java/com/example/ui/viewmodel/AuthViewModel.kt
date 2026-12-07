@@ -34,14 +34,14 @@ import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
 
 enum class AuthMethodTab {
-    GOOGLE,
-    PHONE_OTP
+    PHONE_OTP,
+    GOOGLE
 }
 
 data class AuthUiState(
-    val selectedTab: AuthMethodTab = AuthMethodTab.GOOGLE,
+    val selectedTab: AuthMethodTab = AuthMethodTab.PHONE_OTP,
     val displayName: String = "",
-    val phoneNumber: String = "",
+    val phoneNumber: String = AuthViewModel.DEFAULT_ETHIOPIA_COUNTRY_CODE,
     val otpCode: String = "",
     val verificationId: String? = null,
     val isLoading: Boolean = false,
@@ -205,16 +205,24 @@ class AuthViewModel(
     }
 
     fun sendPhoneOtp(activity: Activity, onAuthSuccess: () -> Unit) {
-        val rawPhone = _uiState.value.phoneNumber.trim()
-        val normalizedPhone = rawPhone.replace(" ", "").replace("-", "")
-        if (!normalizedPhone.startsWith("+") || normalizedPhone.length < 8) {
+        val normalizedPhone = normalizeEthiopianPhoneNumber(_uiState.value.phoneNumber)
+        if (normalizedPhone == null) {
             _uiState.update {
-                it.copy(errorMessage = "Enter phone number with country code, e.g. +15551234567 or +2917123456.")
+                it.copy(
+                    errorMessage = "Enter a valid Ethiopian phone number (e.g. +251911234567 or 0911234567) or include +country code."
+                )
             }
             return
         }
 
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+        _uiState.update {
+            it.copy(
+                phoneNumber = normalizedPhone,
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+        }
 
         val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
             override fun onVerificationCompleted(credential: PhoneAuthCredential) {
@@ -227,7 +235,7 @@ class AuthViewModel(
                     (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ||
                         e.message?.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) == true)
                 ) {
-                    "Phone OTP sign-in is not enabled yet in Firebase Console → Authentication → Sign-in method. Please enable Phone provider or use Google Sign-In."
+                    "Phone OTP sign-in is not enabled yet in Firebase Console (Project: gen-lang-client-0401667105 → Authentication → Sign-in method → Phone). Enable Phone there or use Google Sign-In."
                 } else {
                     e.localizedMessage ?: "Phone verification failed."
                 }
@@ -316,7 +324,38 @@ class AuthViewModel(
         }
     }
 
-    private companion object {
-        const val TAG = "Auth"
+    companion object {
+        private const val TAG = "Auth"
+        const val DEFAULT_ETHIOPIA_COUNTRY_CODE = "+251"
+        private val E164_REGEX = Regex("^\\+[1-9]\\d{7,14}$")
+        private val ETH_PLUS_ZERO_LOCAL_REGEX = Regex("^\\+2510([79]\\d{8})$")
+        private val ETH_251_LOCAL_REGEX = Regex("^2510?([79]\\d{8})$")
+        private val ETH_ZERO_LOCAL_REGEX = Regex("^0([79]\\d{8})$")
+        private val ETH_BARE_LOCAL_REGEX = Regex("^([79]\\d{8})$")
+
+        fun normalizeEthiopianPhoneNumber(rawInput: String): String? {
+            val cleaned = rawInput.trim().replace(Regex("[\\s\\-()]"), "")
+            if (cleaned.isBlank() || cleaned == "+" || cleaned == DEFAULT_ETHIOPIA_COUNTRY_CODE) {
+                return null
+            }
+            val withPlus = if (cleaned.startsWith("00")) {
+                "+" + cleaned.drop(2)
+            } else {
+                cleaned
+            }
+            val candidate = when {
+                ETH_PLUS_ZERO_LOCAL_REGEX.matches(withPlus) ->
+                    DEFAULT_ETHIOPIA_COUNTRY_CODE + ETH_PLUS_ZERO_LOCAL_REGEX.matchEntire(withPlus)!!.groupValues[1]
+                withPlus.startsWith("+") -> withPlus
+                ETH_251_LOCAL_REGEX.matches(withPlus) ->
+                    DEFAULT_ETHIOPIA_COUNTRY_CODE + ETH_251_LOCAL_REGEX.matchEntire(withPlus)!!.groupValues[1]
+                ETH_ZERO_LOCAL_REGEX.matches(withPlus) ->
+                    DEFAULT_ETHIOPIA_COUNTRY_CODE + ETH_ZERO_LOCAL_REGEX.matchEntire(withPlus)!!.groupValues[1]
+                ETH_BARE_LOCAL_REGEX.matches(withPlus) ->
+                    DEFAULT_ETHIOPIA_COUNTRY_CODE + ETH_BARE_LOCAL_REGEX.matchEntire(withPlus)!!.groupValues[1]
+                else -> return null
+            }
+            return candidate.takeIf { E164_REGEX.matches(it) }
+        }
     }
 }

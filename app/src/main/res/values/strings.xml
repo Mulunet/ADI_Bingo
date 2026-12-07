@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bingo Bigul</string>
-    <string name="welcome_title">Welcome to Bingo Bigul</string>
+    <string name="app_name">Addi Bingo</string>
+    <string name="welcome_title">Welcome to Addi Bingo</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="sign_in_phone">Phone &amp; OTP</string>
     <string name="logout">Logout</string>
@@ -11,5 +11,5 @@
     <string name="card_price_note">2 coins per card • Play solo, turbo, or multiplayer</string>
     <string name="not_enough_balance_title">Insufficient Balance</string>
     <string name="not_enough_balance_msg">Not enough coins for this entry. Choose fewer cards or earn wins in another round.</string>
-    <string name="back_office_title">Bingo Bigul Back Office</string>
+    <string name="back_office_title">Addi Bingo Back Office</string>
 </resources>

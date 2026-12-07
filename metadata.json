@@ -1,6 +1,6 @@
 {
-  "name": "Bingo Bigul",
-  "description": "75-ball American Bingo game with card marketplace, animated ball blower, pattern detection, and Back Office player management.",
+  "name": "Addi Bingo",
+  "description": "Addi Bingo — 75-Ball Multiplayer & Turbo Fast Bingo with Phone OTP (default +251) and Google Sign-In.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

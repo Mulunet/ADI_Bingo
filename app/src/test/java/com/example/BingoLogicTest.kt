@@ -7,6 +7,7 @@ import com.example.data.model.RoomRosterEntry
 import com.example.data.model.RoomStatus
 import com.example.domain.CardGenerator
 import com.example.domain.WinningPatterns
+import com.example.ui.viewmodel.AuthViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,5 +77,20 @@ class BingoLogicTest {
         assertEquals("uid_1", decoded?.uid)
         assertEquals("Dawit   K", decoded?.name)
         assertEquals(4, decoded?.cardCount)
+    }
+
+    @Test
+    fun ethiopianPhoneNormalization_handlesDefaultCountryCodeAndLocalFormats() {
+        assertEquals("+251955005400", AuthViewModel.normalizeEthiopianPhoneNumber("+251955005400"))
+        assertEquals("+251955005400", AuthViewModel.normalizeEthiopianPhoneNumber("+251 955 005 400"))
+        assertEquals("+251955005400", AuthViewModel.normalizeEthiopianPhoneNumber("+2510955005400"))
+        assertEquals("+251955005400", AuthViewModel.normalizeEthiopianPhoneNumber("0955005400"))
+        assertEquals("+251955005400", AuthViewModel.normalizeEthiopianPhoneNumber("955005400"))
+        assertEquals("+251711223344", AuthViewModel.normalizeEthiopianPhoneNumber("251711223344"))
+        assertEquals("+15551234567", AuthViewModel.normalizeEthiopianPhoneNumber("+15551234567"))
+
+        assertNull(AuthViewModel.normalizeEthiopianPhoneNumber("+251"))
+        assertNull(AuthViewModel.normalizeEthiopianPhoneNumber(""))
+        assertNull(AuthViewModel.normalizeEthiopianPhoneNumber("12345"))
     }
 }
