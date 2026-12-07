@@ -1,0 +1,8 @@
+{
+  "name": "Bingo Bigul",
+  "description": "75-ball American Bingo game with card marketplace, animated ball blower, pattern detection, and Back Office player management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
