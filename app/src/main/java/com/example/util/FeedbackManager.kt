@@ -20,24 +20,28 @@ class FeedbackManager(
 ) {
     private val appContext = context.applicationContext
 
-    private val toneGenerator: ToneGenerator? = try {
-        ToneGenerator(AudioManager.STREAM_MUSIC, 65)
-    } catch (e: Exception) {
-        Log.w(TAG, "ToneGenerator unavailable", e)
-        null
+    private val toneGeneratorLazy = lazy {
+        try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 65)
+        } catch (e: Exception) {
+            Log.w(TAG, "ToneGenerator unavailable", e)
+            null
+        }
     }
 
-    private val vibrator: Vibrator? = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    private val vibrator: Vibrator? by lazy {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                manager?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Vibrator unavailable", e)
+            null
         }
-    } catch (e: Exception) {
-        Log.w(TAG, "Vibrator unavailable", e)
-        null
     }
 
     fun playCountdownTick() {
@@ -67,7 +71,7 @@ class FeedbackManager(
     private fun playTone(toneType: Int, durationMs: Int) {
         if (!preferences.soundEnabled.value) return
         try {
-            toneGenerator?.startTone(toneType, durationMs)
+            toneGeneratorLazy.value?.startTone(toneType, durationMs)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to play tone $toneType", e)
         }
@@ -90,7 +94,9 @@ class FeedbackManager(
 
     fun release() {
         try {
-            toneGenerator?.release()
+            if (toneGeneratorLazy.isInitialized()) {
+                toneGeneratorLazy.value?.release()
+            }
         } catch (_: Exception) {
         }
     }

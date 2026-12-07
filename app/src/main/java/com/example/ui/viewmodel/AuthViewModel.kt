@@ -182,6 +182,14 @@ class AuthViewModel(
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 _uiState.update { it.copy(isLoading = false) }
+            } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+                Log.w(TAG, "No Google credentials on device: ${e.message}", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "No Google account is signed in on this device/emulator yet. Add a Google account in device Settings or use Phone + OTP."
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
