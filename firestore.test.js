@@ -1,0 +1,353 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_uid_1";
+const BOB_UID = "bob_uid_2";
+const ADMIN_UID = "admin_uid_0";
+const ADMIN_EMAIL = "gmulunet@gmail.com";
+
+const [emulatorHost, emulatorPortStr] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
+).split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function validDrawSequence() {
+  const arr = [];
+  for (let i = 1; i <= 75; i++) arr.push(i);
+  return arr;
+}
+
+function pastDate(msOffset = 2000) {
+  return new Date(Date.now() - msOffset);
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated users cannot read or write users, rounds, or rooms", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("rooms").where("publicRoom", "==", true).get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      name: "Unauth",
+      balance: 50,
+      wins: 0,
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+});
+
+test("User profile creation, PII isolation, balance bounds, and ghost field rejection", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+
+  // Valid create with starting balance 50 and wins 0 (no @DocumentId id key)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      name: "Alice",
+      email: "alice@example.com",
+      balance: 50,
+      wins: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Reject starting balance != 50
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      name: "Bob",
+      balance: 9999,
+      wins: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Reject ghost field on create
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      name: "Bob",
+      balance: 50,
+      wins: 0,
+      isAdmin: true,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Reject tampered future timestamp
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      name: "Bob",
+      balance: 50,
+      wins: 0,
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+
+  // Cross-user PII read & write denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ name: "Hacked", updatedAt: pastDate() }));
+
+  // Owner valid buy-in spend (spend 6 coins for 3 cards)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      balance: 44,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Owner cannot artificially mint 5000 coins on self-update
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      balance: 5000,
+      wins: 1,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Owner cannot mutate createdAt
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      name: "Alice2",
+      createdAt: pastDate(100),
+      updatedAt: pastDate(100),
+    })
+  );
+});
+
+test("Bootstrapped admin email check enforces email_verified == true and allows Back Office management", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      name: "Alice",
+      email: "alice@example.com",
+      balance: 50,
+      wins: 0,
+      createdAt: pastDate(10000),
+      updatedAt: pastDate(10000),
+    });
+  });
+
+  // Spoofed email without email_verified == true MUST fail
+  const spoofedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  await assertFails(spoofedAdminDb.collection("users").get());
+  await assertFails(spoofedAdminDb.collection("users").doc(ALICE_UID).delete());
+
+  // Verified admin succeeds
+  const verifiedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(verifiedAdminDb.collection("users").get());
+  await assertSucceeds(
+    verifiedAdminDb.collection("users").doc(ALICE_UID).update({
+      balance: 200,
+      wins: 3,
+      updatedAt: pastDate(1000),
+    })
+  );
+});
+
+test("User round history subcollection enforces owner isolation and immutability", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      name: "Alice",
+      balance: 50,
+      wins: 0,
+      createdAt: pastDate(10000),
+      updatedAt: pastDate(10000),
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("rounds").doc("round_1").set({
+      userId: ALICE_UID,
+      mode: "FAST_BINGO",
+      cardCount: 2,
+      cost: 4,
+      prize: 50,
+      bingosWon: 1,
+      winningPattern: "Horizontal Line",
+      createdAt: pastDate(1000),
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("rounds").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("rounds").get());
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("rounds").doc("round_1").update({ prize: 999 })
+  );
+});
+
+test("Multiplayer rooms lifecycle: create, public/private query alignment, join, draw, and terminal winner lock", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const roomCode = "AB12CD";
+
+  // Create public waiting room
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(roomCode).set({
+      roomCode,
+      hostId: ALICE_UID,
+      hostName: "Alice",
+      publicRoom: true,
+      status: "waiting",
+      cardPrice: 2,
+      potAmount: 4,
+      playerCount: 1,
+      memberUids: [ALICE_UID],
+      memberRoster: [`${ALICE_UID}|Alice|2`],
+      drawSequence: validDrawSequence(),
+      drawnCount: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Create private waiting room
+  const privateCode = "PRV999";
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(privateCode).set({
+      roomCode: privateCode,
+      hostId: ALICE_UID,
+      hostName: "Alice",
+      publicRoom: false,
+      status: "waiting",
+      cardPrice: 2,
+      potAmount: 2,
+      playerCount: 1,
+      memberUids: [ALICE_UID],
+      memberRoster: [`${ALICE_UID}|Alice|1`],
+      drawSequence: validDrawSequence(),
+      drawnCount: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Aligned public query succeeds; unfiltered query fails
+  await assertSucceeds(
+    bobDb.collection("rooms").where("publicRoom", "==", true).where("status", "==", "waiting").get()
+  );
+  await assertFails(bobDb.collection("rooms").get());
+
+  // Direct lookup by private roomCode succeeds
+  await assertSucceeds(bobDb.collection("rooms").doc(privateCode).get());
+
+  // Bob joins public room
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(roomCode).update({
+      memberUids: [ALICE_UID, BOB_UID],
+      memberRoster: [`${ALICE_UID}|Alice|2`, `${BOB_UID}|Bob|3`],
+      playerCount: 2,
+      potAmount: 10,
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Non-host Bob cannot start room
+  await assertFails(
+    bobDb.collection("rooms").doc(roomCode).update({
+      status: "playing",
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Host Alice starts countdown -> playing
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(roomCode).update({
+      status: "countdown",
+      updatedAt: pastDate(1400),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(roomCode).update({
+      status: "playing",
+      updatedAt: pastDate(1300),
+    })
+  );
+
+  // Host Alice advances ball draw
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(roomCode).update({
+      drawnCount: 5,
+      updatedAt: pastDate(1200),
+    })
+  );
+
+  // Bob claims Bingo first -> terminal lock to finished
+  await assertSucceeds(
+    bobDb.collection("rooms").doc(roomCode).update({
+      status: "finished",
+      winnerId: BOB_UID,
+      winnerName: "Bob",
+      winningPattern: "Four Corners",
+      winningCardId: 1,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Terminal state lock: Alice cannot overwrite finished winner or rewind drawnCount
+  await assertFails(
+    aliceDb.collection("rooms").doc(roomCode).update({
+      status: "finished",
+      winnerId: ALICE_UID,
+      winnerName: "Alice",
+      winningPattern: "Horizontal Line",
+      winningCardId: 1,
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("rooms").doc(roomCode).update({
+      drawnCount: 6,
+      updatedAt: pastDate(400),
+    })
+  );
+});

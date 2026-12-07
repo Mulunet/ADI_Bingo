@@ -23,19 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.DeepRoyalViolet
 import com.example.ui.theme.WarmWheat
 import kotlinx.coroutines.delay
 
-/**
- * Replicates WinPatternsAnimModule: 3 compact 5x5 grids cycling every second
- * through Horizontal rows, Vertical columns, and Diagonals + 4 Corners.
- */
 @Composable
 fun WinPatternsPreview(
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var tick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -51,29 +49,29 @@ fun WinPatternsPreview(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = DeepRoyalViolet.copy(alpha = 0.72f)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             PatternMiniGrid(
-                label = "Rows",
+                label = strings.patternRows,
                 isHighlighted = { r, _ -> r == activeRow }
             )
             PatternMiniGrid(
-                label = "Columns",
+                label = strings.patternCols,
                 isHighlighted = { _, c -> c == activeCol }
             )
             PatternMiniGrid(
                 label = when (diagPhase) {
-                    0 -> "Diagonal \\"
-                    1 -> "Diagonal /"
-                    else -> "4 Corners"
+                    0 -> strings.patternDiagLeft
+                    1 -> strings.patternDiagRight
+                    else -> strings.patternCorners
                 },
                 isHighlighted = { r, c ->
                     when (diagPhase) {
@@ -94,7 +92,7 @@ private fun PatternMiniGrid(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Column(
             modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
@@ -105,10 +103,8 @@ private fun PatternMiniGrid(
                         val lit = isHighlighted(r, c)
                         Box(
                             modifier = Modifier
-                                .size(11.dp)
-                                .background(
-                                    if (lit) WarmWheat else Color.White.copy(alpha = 0.12f)
-                                )
+                                .size(9.dp)
+                                .background(if (lit) WarmWheat else Color.White.copy(alpha = 0.12f))
                                 .border(0.4.dp, Color.White.copy(alpha = 0.35f))
                         )
                     }

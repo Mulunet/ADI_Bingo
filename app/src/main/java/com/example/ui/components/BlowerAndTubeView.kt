@@ -12,13 +12,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BingoColumn
 import com.example.data.model.DrawnBall
-import com.example.data.model.GameConfig
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.DeepRoyalViolet
 import com.example.ui.theme.RobotoSlabFontFamily
@@ -67,34 +64,35 @@ private data class PhysicsBall(
 fun BlowerAndTubeView(
     visibleTubeBalls: List<DrawnBall>,
     totalDrawnCount: Int,
+    maxTurns: Int,
     isActive: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = DeepRoyalViolet.copy(alpha = 0.88f),
         tonalElevation = 6.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Animated Glass Globe Blower
             BlowerGlobeCanvas(
                 isActive = isActive,
                 modifier = Modifier
-                    .size(92.dp)
+                    .size(78.dp)
                     .testTag("blower_globe")
             )
 
-            // Tube with last 5 drawn balls + progress
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -102,7 +100,7 @@ fun BlowerAndTubeView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (visibleTubeBalls.isEmpty()) "Preparing Draw..." else "Latest Balls",
+                        text = if (visibleTubeBalls.isEmpty()) strings.preparingDraw else strings.latestBalls,
                         style = MaterialTheme.typography.labelLarge,
                         color = CreamText
                     )
@@ -111,7 +109,7 @@ fun BlowerAndTubeView(
                         color = Color.White.copy(alpha = 0.14f)
                     ) {
                         Text(
-                            text = "$totalDrawnCount / ${GameConfig.TURNS_COUNT}",
+                            text = "$totalDrawnCount / $maxTurns",
                             style = MaterialTheme.typography.labelSmall,
                             color = CreamText,
                             modifier = Modifier
@@ -121,12 +119,11 @@ fun BlowerAndTubeView(
                     }
                 }
 
-                // Tube housing the last 5 balls
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(27.dp))
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(25.dp))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -139,14 +136,14 @@ fun BlowerAndTubeView(
                         .border(
                             width = 1.5.dp,
                             color = Color.White.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(27.dp)
+                            shape = RoundedCornerShape(25.dp)
                         )
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (visibleTubeBalls.isEmpty()) {
                         Text(
-                            text = "Waiting for first ball...",
+                            text = strings.waitingFirstBall,
                             style = MaterialTheme.typography.bodyMedium,
                             color = CreamText.copy(alpha = 0.65f),
                             modifier = Modifier.padding(start = 8.dp)
@@ -168,7 +165,7 @@ fun BlowerAndTubeView(
                                 ) { _ ->
                                     BingoBallBadge(
                                         ball = ball,
-                                        size = if (isNewest) 42.dp else 36.dp,
+                                        size = if (isNewest) 40.dp else 34.dp,
                                         isHighlighted = isNewest
                                     )
                                 }
@@ -255,7 +252,7 @@ private fun BlowerGlobeCanvas(
 
     val balls = remember {
         val rng = Random(42)
-        List(36) { idx ->
+        List(32) { idx ->
             val angle = rng.nextFloat() * 6.28f
             val dist = rng.nextFloat() * 0.6f
             PhysicsBall(
@@ -275,7 +272,6 @@ private fun BlowerGlobeCanvas(
             for (ball in balls) {
                 if (isActive) {
                     ball.vy += 0.0018f
-                    // Air jet lift near bottom center
                     if (ball.y > 0.72f && ball.x in 0.32f..0.68f) {
                         ball.vy -= 0.015f
                         ball.vx += (Random.nextFloat() - 0.5f) * 0.014f
@@ -283,7 +279,6 @@ private fun BlowerGlobeCanvas(
                     ball.vx *= 0.992f
                     ball.vy *= 0.992f
                 } else {
-                    // Settle gently at the bottom when round ends
                     ball.vy += 0.003f
                     ball.vx *= 0.92f
                     ball.vy *= 0.92f
@@ -313,21 +308,15 @@ private fun BlowerGlobeCanvas(
     }
 
     Canvas(modifier = modifier) {
-        // Read frameTick inside draw scope so Canvas invalidates each tick
         @Suppress("UNUSED_EXPRESSION")
         frameTick
 
         val r = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
 
-        // Globe backing
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF3A1C71),
-                    Color(0xFF1A0850),
-                    Color(0xFF0B0326)
-                ),
+                colors = listOf(Color(0xFF3A1C71), Color(0xFF1A0850), Color(0xFF0B0326)),
                 center = center,
                 radius = r
             ),
@@ -341,11 +330,7 @@ private fun BlowerGlobeCanvas(
             val by = ball.y * size.height
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.9f),
-                        ball.color,
-                        Color.Black.copy(alpha = 0.55f)
-                    ),
+                    colors = listOf(Color.White.copy(alpha = 0.9f), ball.color, Color.Black.copy(alpha = 0.55f)),
                     center = Offset(bx - ballRadius * 0.35f, by - ballRadius * 0.35f),
                     radius = ballRadius * 1.4f
                 ),
@@ -354,13 +339,9 @@ private fun BlowerGlobeCanvas(
             )
         }
 
-        // Glass specular highlight + rim
         drawCircle(
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.32f),
-                    Color.Transparent
-                ),
+                colors = listOf(Color.White.copy(alpha = 0.32f), Color.Transparent),
                 start = Offset(0f, 0f),
                 end = Offset(size.width * 0.7f, size.height * 0.7f)
             ),

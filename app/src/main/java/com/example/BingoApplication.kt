@@ -1,18 +1,35 @@
 package com.example
 
 import android.app.Application
-import com.example.data.local.BingoDatabase
-import com.example.data.local.SessionManager
-import com.example.data.repository.BingoRepository
+import com.example.data.local.AppPreferences
+import com.example.data.repository.FirestoreBingoRepository
+import com.example.util.FeedbackManager
+import com.google.firebase.firestore.FirebaseFirestore
 
 class BingoApplication : Application() {
-    lateinit var repository: BingoRepository
+    lateinit var preferences: AppPreferences
+        private set
+
+    lateinit var feedbackManager: FeedbackManager
+        private set
+
+    lateinit var firestore: FirebaseFirestore
+        private set
+
+    lateinit var repository: FirestoreBingoRepository
         private set
 
     override fun onCreate() {
         super.onCreate()
-        val database = BingoDatabase.getInstance(this)
-        val sessionManager = SessionManager(this)
-        repository = BingoRepository(database.bingoDao(), sessionManager)
+        preferences = AppPreferences(this)
+        feedbackManager = FeedbackManager(this, preferences)
+        val databaseId = getString(R.string.firestore_database_id)
+        firestore = FirebaseFirestore.getInstance(databaseId)
+        repository = FirestoreBingoRepository(firestore)
+    }
+
+    override fun onTerminate() {
+        feedbackManager.release()
+        super.onTerminate()
     }
 }

@@ -1,14 +1,17 @@
 package com.example.ui.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.PlayerEntity
-import com.example.data.repository.AuthResult
-import com.example.data.repository.BingoRepository
+import com.example.data.model.UserProfile
+import com.example.data.repository.FirestoreBingoRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -20,13 +23,12 @@ enum class SortField {
 
 sealed interface BackOfficeDialogState {
     data object None : BackOfficeDialogState
-    data object AddPlayer : BackOfficeDialogState
-    data class ViewInfo(val player: PlayerEntity) : BackOfficeDialogState
-    data class EditPlayer(val player: PlayerEntity) : BackOfficeDialogState
-    data class ConfirmDelete(val player: PlayerEntity) : BackOfficeDialogState
+    data class ViewInfo(val player: UserProfile) : BackOfficeDialogState
+    data class EditPlayer(val player: UserProfile) : BackOfficeDialogState
+    data class ConfirmDelete(val player: UserProfile) : BackOfficeDialogState
 }
 
-data class BackOfficeControlsState(
+data class BackOfficeControls(
     val searchQuery: String = "",
     val sortField: SortField = SortField.NAME,
     val descending: Boolean = false,
@@ -34,136 +36,145 @@ data class BackOfficeControlsState(
     val errorMessage: String? = null
 )
 
-data class BackOfficeUiState(
-    val totalCount: Int = 0,
-    val players: List<PlayerEntity> = emptyList(),
-    val searchQuery: String = "",
-    val sortField: SortField = SortField.NAME,
-    val descending: Boolean = false,
-    val dialog: BackOfficeDialogState = BackOfficeDialogState.None,
-    val errorMessage: String? = null
-)
+sealed interface BackOfficeUiState {
+    data object Loading : BackOfficeUiState
+    data class Success(
+        val players: List<UserProfile>,
+        val totalCount: Int,
+        val searchQuery: String,
+        val sortField: SortField,
+        val descending: Boolean,
+        val dialog: BackOfficeDialogState,
+        val errorMessage: String?
+    ) : BackOfficeUiState
+
+    data class Error(val message: String) : BackOfficeUiState
+}
 
 class BackOfficeViewModel(
-    private val repository: BingoRepository
+    private val repository: FirestoreBingoRepository
 ) : ViewModel() {
 
-    private val controls = MutableStateFlow(BackOfficeControlsState())
+    private val _controls = MutableStateFlow(BackOfficeControls())
 
     val uiState: StateFlow<BackOfficeUiState> = combine(
         repository.observeAllPlayers(),
-        controls
-    ) { allPlayers, ctrl ->
-        val query = ctrl.searchQuery.trim().lowercase()
-        val filtered = if (query.isEmpty()) {
+        _controls
+    ) { allPlayers, controls ->
+        val query = controls.searchQuery.trim().lowercase()
+        val filtered = if (query.isBlank()) {
             allPlayers
         } else {
-            allPlayers.filter {
-                it.name.lowercase().contains(query) ||
-                    it.email.lowercase().contains(query) ||
-                    it.balance.toString().contains(query) ||
-                    it.wins.toString().contains(query)
+            allPlayers.filter { player ->
+                player.name.lowercase().contains(query) ||
+                    (player.email?.lowercase()?.contains(query) == true) ||
+                    (player.phone?.lowercase()?.contains(query) == true)
             }
         }
-        val sorted = when (ctrl.sortField) {
-            SortField.EMAIL -> if (ctrl.descending) filtered.sortedByDescending { it.email } else filtered.sortedBy { it.email }
-            SortField.NAME -> if (ctrl.descending) filtered.sortedByDescending { it.name.lowercase() } else filtered.sortedBy { it.name.lowercase() }
-            SortField.BALANCE -> if (ctrl.descending) filtered.sortedByDescending { it.balance } else filtered.sortedBy { it.balance }
-            SortField.WINS -> if (ctrl.descending) filtered.sortedByDescending { it.wins } else filtered.sortedBy { it.wins }
-        }
-        BackOfficeUiState(
-            totalCount = allPlayers.size,
+
+        val sorted = when (controls.sortField) {
+            SortField.EMAIL -> filtered.sortedBy { (it.email ?: it.phone.orEmpty()).lowercase() }
+            SortField.NAME -> filtered.sortedBy { it.name.lowercase() }
+            SortField.BALANCE -> filtered.sortedBy { it.balance }
+            SortField.WINS -> filtered.sortedBy { it.wins }
+        }.let { list -> if (controls.descending) list.reversed() else list }
+
+        BackOfficeUiState.Success(
             players = sorted,
-            searchQuery = ctrl.searchQuery,
-            sortField = ctrl.sortField,
-            descending = ctrl.descending,
-            dialog = ctrl.dialog,
-            errorMessage = ctrl.errorMessage
-        )
+            totalCount = allPlayers.size,
+            searchQuery = controls.searchQuery,
+            sortField = controls.sortField,
+            descending = controls.descending,
+            dialog = controls.dialog,
+            errorMessage = controls.errorMessage
+        ) as BackOfficeUiState
+    }.catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val root = firestoreError ?: error
+        Log.w(TAG, "Failed to observe all players", root)
+        emit(BackOfficeUiState.Error(root.localizedMessage ?: "Admin access required to load players."))
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = BackOfficeUiState()
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = BackOfficeUiState.Loading
     )
 
     fun onSearchChange(query: String) {
-        controls.update { it.copy(searchQuery = query) }
+        _controls.update { it.copy(searchQuery = query) }
     }
 
     fun onSortClick(field: SortField) {
-        controls.update { current ->
-            if (current.sortField == field) {
-                current.copy(descending = !current.descending)
+        _controls.update { state ->
+            if (state.sortField == field) {
+                state.copy(descending = !state.descending)
             } else {
-                current.copy(sortField = field, descending = false)
+                state.copy(sortField = field, descending = false)
             }
         }
     }
 
-    fun openAddDialog() {
-        controls.update { it.copy(dialog = BackOfficeDialogState.AddPlayer, errorMessage = null) }
+    fun openInfoDialog(player: UserProfile) {
+        _controls.update { it.copy(dialog = BackOfficeDialogState.ViewInfo(player)) }
     }
 
-    fun openInfoDialog(player: PlayerEntity) {
-        controls.update { it.copy(dialog = BackOfficeDialogState.ViewInfo(player), errorMessage = null) }
+    fun openEditDialog(player: UserProfile) {
+        _controls.update { it.copy(dialog = BackOfficeDialogState.EditPlayer(player)) }
     }
 
-    fun openEditDialog(player: PlayerEntity) {
-        controls.update { it.copy(dialog = BackOfficeDialogState.EditPlayer(player), errorMessage = null) }
-    }
-
-    fun openDeleteDialog(player: PlayerEntity) {
-        controls.update { it.copy(dialog = BackOfficeDialogState.ConfirmDelete(player), errorMessage = null) }
+    fun openDeleteDialog(player: UserProfile) {
+        _controls.update { it.copy(dialog = BackOfficeDialogState.ConfirmDelete(player)) }
     }
 
     fun dismissDialog() {
-        controls.update { it.copy(dialog = BackOfficeDialogState.None) }
+        _controls.update { it.copy(dialog = BackOfficeDialogState.None) }
     }
 
     fun dismissError() {
-        controls.update { it.copy(errorMessage = null) }
+        _controls.update { it.copy(errorMessage = null) }
     }
 
-    fun addPlayer(name: String, email: String, password: String, balanceText: String, winsText: String) {
+    fun updatePlayer(userId: String, name: String, balanceText: String, winsText: String) {
+        val balance = balanceText.toLongOrNull()
+        val wins = winsText.toLongOrNull()
+        if (balance == null || wins == null) {
+            _controls.update { it.copy(errorMessage = "Balance and Wins must be valid numbers.") }
+            return
+        }
+
         viewModelScope.launch {
-            val balance = balanceText.toIntOrNull() ?: 50
-            val wins = winsText.toIntOrNull() ?: 0
-            when (val result = repository.createPlayerByAdmin(name, email, password, balance, wins)) {
-                is AuthResult.Success -> controls.update { it.copy(dialog = BackOfficeDialogState.None) }
-                is AuthResult.Error -> controls.update {
-                    it.copy(dialog = BackOfficeDialogState.None, errorMessage = result.message)
-                }
+            val result = repository.adminUpdatePlayer(userId, name, balance, wins)
+            result.onSuccess {
+                _controls.update { it.copy(dialog = BackOfficeDialogState.None) }
+            }.onFailure { err ->
+                _controls.update { it.copy(errorMessage = err.localizedMessage ?: "Failed to update player.") }
             }
         }
     }
 
-    fun updatePlayer(email: String, name: String, balanceText: String, winsText: String, newPassword: String) {
+    fun deletePlayer(userId: String) {
         viewModelScope.launch {
-            val balance = balanceText.toIntOrNull() ?: 0
-            val wins = winsText.toIntOrNull() ?: 0
-            when (val result = repository.updatePlayerByAdmin(email, name, balance, wins, newPassword.ifBlank { null })) {
-                is AuthResult.Success -> controls.update { it.copy(dialog = BackOfficeDialogState.None) }
-                is AuthResult.Error -> controls.update {
-                    it.copy(dialog = BackOfficeDialogState.None, errorMessage = result.message)
-                }
+            val result = repository.adminDeletePlayer(userId)
+            result.onSuccess {
+                _controls.update { it.copy(dialog = BackOfficeDialogState.None) }
+            }.onFailure { err ->
+                _controls.update { it.copy(errorMessage = err.localizedMessage ?: "Failed to delete player.") }
             }
         }
     }
 
-    fun deletePlayer(email: String) {
-        viewModelScope.launch {
-            repository.deletePlayerByAdmin(email)
-            controls.update { it.copy(dialog = BackOfficeDialogState.None) }
-        }
-    }
-
-    fun logout(onLoggedOut: () -> Unit) {
-        repository.logoutAdmin()
-        onLoggedOut()
-    }
-
-    class Factory(private val repository: BingoRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: FirestoreBingoRepository
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = BackOfficeViewModel(repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return BackOfficeViewModel(repository) as T
+        }
+    }
+
+    private companion object {
+        const val TAG = "BackOfficeVM"
     }
 }

@@ -1,6 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,23 +8,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
@@ -39,9 +34,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,24 +54,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
-import com.example.data.local.PlayerEntity
+import com.example.data.model.UserProfile
+import com.example.ui.components.LanguageToggleChip
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BingoAmber
 import com.example.ui.theme.ColBColor
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.DeepRoyalViolet
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.RobotoSlabFontFamily
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.viewmodel.BackOfficeDialogState
+import com.example.ui.viewmodel.BackOfficeUiState
 import com.example.ui.viewmodel.BackOfficeViewModel
 import com.example.ui.viewmodel.SortField
 
@@ -84,9 +79,16 @@ import com.example.ui.viewmodel.SortField
 @Composable
 fun BackOfficeScreen(
     viewModel: BackOfficeViewModel,
-    onLoggedOut: () -> Unit
+    currentLanguage: AppLanguage,
+    onToggleLanguage: () -> Unit,
+    onBackToLobby: () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
+
+    BackHandler {
+        onBackToLobby()
+    }
 
     Scaffold(
         containerColor = Color(0xFFF3F0F8),
@@ -96,245 +98,271 @@ fun BackOfficeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.back_office_title),
-                            fontFamily = RobotoSlabFontFamily,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${state.totalCount} registered players",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CreamText.copy(alpha = 0.85f)
-                        )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onBackToLobby,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("back_office_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = strings.backToLobby,
+                                tint = Color.White
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = strings.backOfficeAdmin,
+                                fontFamily = RobotoSlabFontFamily,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val count = (uiState as? BackOfficeUiState.Success)?.totalCount ?: 0
+                            Text(
+                                text = "$count ${strings.registeredPlayersCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CreamText.copy(alpha = 0.85f)
+                            )
+                        }
                     }
 
-                    TextButton(
-                        onClick = { viewModel.logout(onLoggedOut) },
-                        modifier = Modifier.testTag("back_office_logout_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Logout Admin",
-                            tint = Color.White
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Logout", color = Color.White)
-                    }
+                    LanguageToggleChip(
+                        currentLanguage = currentLanguage,
+                        onToggle = onToggleLanguage
+                    )
                 }
-            }
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = viewModel::openAddDialog,
-                containerColor = RoyalPurple,
-                contentColor = Color.White,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .testTag("back_office_add_button")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_player))
             }
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .navigationBarsPadding()
         ) {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::onSearchChange,
-                placeholder = {
-                    Text(
-                        if (state.totalCount == 1) "Search 1 record..." else "Search ${state.totalCount} records..."
-                    )
-                },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
-                        }
+            when (val state = uiState) {
+                BackOfficeUiState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = RoyalPurple)
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("back_office_search_input")
-            )
+                }
 
-            // Sort chips mirroring Table.js sortable headers
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SortField.entries.forEach { field ->
-                    val isSelected = state.sortField == field
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { viewModel.onSortClick(field) },
-                        label = {
-                            Text(
-                                text = when (field) {
-                                    SortField.EMAIL -> "Email"
-                                    SortField.NAME -> "Name"
-                                    SortField.BALANCE -> "Balance"
-                                    SortField.WINS -> "Wins"
+                is BackOfficeUiState.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = ErrorRed
+                        )
+                    }
+                }
+
+                is BackOfficeUiState.Success -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = state.searchQuery,
+                            onValueChange = viewModel::onSearchChange,
+                            placeholder = { Text(strings.searchPlaceholder) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (state.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.onSearchChange("") }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                                    }
                                 }
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = if (state.descending) {
-                                        Icons.Filled.ArrowUpward
-                                    } else {
-                                        Icons.Filled.ArrowDownward
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("back_office_search_input")
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SortField.entries.forEach { field ->
+                                val isSelected = state.sortField == field
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { viewModel.onSortClick(field) },
+                                    label = {
+                                        Text(
+                                            when (field) {
+                                                SortField.EMAIL -> strings.sortEmail
+                                                SortField.NAME -> strings.sortName
+                                                SortField.BALANCE -> strings.sortBalance
+                                                SortField.WINS -> strings.sortWins
+                                            }
+                                        )
                                     },
-                                    contentDescription = if (state.descending) "Descending" else "Ascending",
-                                    modifier = Modifier.size(16.dp)
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = if (state.descending) {
+                                                    Icons.Filled.ArrowUpward
+                                                } else {
+                                                    Icons.Filled.ArrowDownward
+                                                },
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = RoyalPurple.copy(alpha = 0.16f),
+                                        selectedLabelColor = DeepRoyalViolet
+                                    ),
+                                    modifier = Modifier.testTag("sort_chip_${field.name.lowercase()}")
                                 )
                             }
-                        } else null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = RoyalPurple.copy(alpha = 0.16f),
-                            selectedLabelColor = DeepRoyalViolet
-                        ),
-                        modifier = Modifier.testTag("sort_chip_${field.name.lowercase()}")
-                    )
-                }
-            }
+                        }
 
-            if (state.players.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (state.searchQuery.isBlank()) {
-                            "No players registered yet. Tap + to add a player."
+                        if (state.players.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = strings.noPlayersFound,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         } else {
-                            "No players match \"${state.searchQuery}\"."
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 84.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    items(state.players, key = { it.email }) { player ->
-                        PlayerRecordCard(
-                            player = player,
-                            onInfo = { viewModel.openInfoDialog(player) },
-                            onEdit = { viewModel.openEditDialog(player) },
-                            onDelete = { viewModel.openDeleteDialog(player) }
+                            LazyColumn(
+                                contentPadding = PaddingValues(bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) {
+                                items(state.players, key = { it.userId }) { player ->
+                                    PlayerRecordCard(
+                                        player = player,
+                                        onInfo = { viewModel.openInfoDialog(player) },
+                                        onEdit = { viewModel.openEditDialog(player) },
+                                        onDelete = { viewModel.openDeleteDialog(player) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    when (val dialog = state.dialog) {
+                        BackOfficeDialogState.None -> Unit
+                        is BackOfficeDialogState.ViewInfo -> {
+                            AlertDialog(
+                                onDismissRequest = viewModel::dismissDialog,
+                                title = { Text(strings.playerInfoTitle) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        InfoLine(strings.nameLabel, dialog.player.name)
+                                        if (!dialog.player.email.isNullOrBlank()) {
+                                            InfoLine(strings.emailLabel, dialog.player.email)
+                                        }
+                                        if (!dialog.player.phone.isNullOrBlank()) {
+                                            InfoLine(strings.phoneLabel, dialog.player.phone)
+                                        }
+                                        InfoLine(strings.balanceLabel, "${dialog.player.balance} ${strings.coinsUnit}")
+                                        InfoLine(strings.winsLabel, "${dialog.player.wins}")
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = viewModel::dismissDialog) {
+                                        Text(strings.ok)
+                                    }
+                                }
+                            )
+                        }
+                        is BackOfficeDialogState.EditPlayer -> {
+                            EditPlayerDialog(
+                                player = dialog.player,
+                                onDismiss = viewModel::dismissDialog,
+                                onConfirm = { name, balance, wins ->
+                                    viewModel.updatePlayer(dialog.player.userId, name, balance, wins)
+                                }
+                            )
+                        }
+                        is BackOfficeDialogState.ConfirmDelete -> {
+                            AlertDialog(
+                                onDismissRequest = viewModel::dismissDialog,
+                                title = { Text(strings.deleteConfirmTitle) },
+                                text = { Text("${strings.deleteConfirmBody}: \"${dialog.player.name}\"?") },
+                                confirmButton = {
+                                    Button(
+                                        onClick = { viewModel.deletePlayer(dialog.player.userId) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                        modifier = Modifier.testTag("confirm_delete_button")
+                                    ) {
+                                        Text(strings.delete, color = Color.White)
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = viewModel::dismissDialog) {
+                                        Text(strings.cancel)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (state.errorMessage != null) {
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissError,
+                            title = { Text(strings.errorTitle) },
+                            text = { Text(state.errorMessage) },
+                            confirmButton = {
+                                TextButton(onClick = viewModel::dismissError) {
+                                    Text(strings.ok)
+                                }
+                            }
                         )
                     }
                 }
             }
         }
-    }
-
-    when (val dialog = state.dialog) {
-        BackOfficeDialogState.None -> Unit
-        BackOfficeDialogState.AddPlayer -> {
-            AddEditPlayerDialog(
-                title = "Add New Player",
-                confirmLabel = "Add",
-                initialPlayer = null,
-                onDismiss = viewModel::dismissDialog,
-                onConfirm = { name, email, password, balance, wins ->
-                    viewModel.addPlayer(name, email, password, balance, wins)
-                }
-            )
-        }
-        is BackOfficeDialogState.ViewInfo -> {
-            PlayerInfoDialog(
-                player = dialog.player,
-                onDismiss = viewModel::dismissDialog
-            )
-        }
-        is BackOfficeDialogState.EditPlayer -> {
-            AddEditPlayerDialog(
-                title = "Edit Player Data",
-                confirmLabel = "Save",
-                initialPlayer = dialog.player,
-                onDismiss = viewModel::dismissDialog,
-                onConfirm = { name, email, password, balance, wins ->
-                    viewModel.updatePlayer(email, name, balance, wins, password)
-                }
-            )
-        }
-        is BackOfficeDialogState.ConfirmDelete -> {
-            AlertDialog(
-                onDismissRequest = viewModel::dismissDialog,
-                title = { Text("Confirm") },
-                text = { Text("Are you sure you want to delete \"${dialog.player.name}\"?") },
-                confirmButton = {
-                    Button(
-                        onClick = { viewModel.deletePlayer(dialog.player.email) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                        modifier = Modifier.testTag("confirm_delete_button")
-                    ) {
-                        Text("Delete", color = Color.White)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = viewModel::dismissDialog) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-    }
-
-    if (state.errorMessage != null) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissError,
-            title = { Text("Error") },
-            text = { Text(state.errorMessage.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = viewModel::dismissError) {
-                    Text("OK")
-                }
-            }
-        )
     }
 }
 
 @Composable
 private fun PlayerRecordCard(
-    player: PlayerEntity,
+    player: UserProfile,
     onInfo: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("player_row_${player.email}")
+            .testTag("player_row_${player.userId}")
     ) {
         Row(
             modifier = Modifier
@@ -354,9 +382,10 @@ private fun PlayerRecordCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val contact = player.email ?: player.phone ?: player.userId
                 Text(
-                    text = player.email,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = contact,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -371,7 +400,7 @@ private fun PlayerRecordCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.MonetizationOn,
-                            contentDescription = "Balance",
+                            contentDescription = strings.balanceLabel,
                             tint = BingoAmber,
                             modifier = Modifier.size(16.dp)
                         )
@@ -389,12 +418,12 @@ private fun PlayerRecordCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = "Wins",
+                            contentDescription = strings.winsLabel,
                             tint = RoyalPurple,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${player.wins} wins",
+                            text = "${player.wins} ${strings.winsLabel}",
                             style = MaterialTheme.typography.labelLarge,
                             color = RoyalPurple
                         )
@@ -405,67 +434,25 @@ private fun PlayerRecordCard(
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(
                     onClick = onInfo,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("info_player_${player.email}")
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = "View player info",
-                        tint = ColBColor
-                    )
+                    Icon(Icons.Filled.Info, contentDescription = strings.playerInfoTitle, tint = ColBColor)
                 }
                 IconButton(
                     onClick = onEdit,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("edit_player_${player.email}")
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Edit,
-                        contentDescription = "Edit player",
-                        tint = DeepRoyalViolet
-                    )
+                    Icon(Icons.Filled.Edit, contentDescription = strings.editPlayerTitle, tint = DeepRoyalViolet)
                 }
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("delete_player_${player.email}")
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "Delete player",
-                        tint = ErrorRed
-                    )
+                    Icon(Icons.Filled.Delete, contentDescription = strings.delete, tint = ErrorRed)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PlayerInfoDialog(
-    player: PlayerEntity,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Player Info") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoLine(label = "Email", value = player.email)
-                InfoLine(label = "Name", value = player.name)
-                InfoLine(label = "Balance", value = "${player.balance} coins")
-                InfoLine(label = "Wins", value = "${player.wins}")
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("OK")
-            }
-        }
-    )
 }
 
 @Composable
@@ -486,61 +473,35 @@ private fun InfoLine(label: String, value: String) {
 }
 
 @Composable
-private fun AddEditPlayerDialog(
-    title: String,
-    confirmLabel: String,
-    initialPlayer: PlayerEntity?,
+private fun EditPlayerDialog(
+    player: UserProfile,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, email: String, password: String, balance: String, wins: String) -> Unit
+    onConfirm: (name: String, balance: String, wins: String) -> Unit
 ) {
-    var name by remember { mutableStateOf(initialPlayer?.name ?: "") }
-    var email by remember { mutableStateOf(initialPlayer?.email ?: "") }
-    var password by remember { mutableStateOf("") }
-    var balance by remember { mutableStateOf(initialPlayer?.balance?.toString() ?: "50") }
-    var wins by remember { mutableStateOf(initialPlayer?.wins?.toString() ?: "0") }
+    val strings = LocalAppStrings.current
+    var name by remember { mutableStateOf(player.name) }
+    var balance by remember { mutableStateOf(player.balance.toString()) }
+    var wins by remember { mutableStateOf(player.wins.toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(strings.editPlayerTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    enabled = initialPlayer == null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dialog_email_input")
-                )
-                OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(strings.nameLabel) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("dialog_name_input")
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = {
-                        Text(if (initialPlayer == null) "Password" else "New Password (optional)")
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dialog_password_input")
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = balance,
                         onValueChange = { balance = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Balance") },
+                        label = { Text(strings.balanceLabel) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -550,7 +511,7 @@ private fun AddEditPlayerDialog(
                     OutlinedTextField(
                         value = wins,
                         onValueChange = { wins = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Wins") },
+                        label = { Text(strings.winsLabel) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -562,16 +523,16 @@ private fun AddEditPlayerDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name, email, password, balance, wins) },
+                onClick = { onConfirm(name, balance, wins) },
                 colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
                 modifier = Modifier.testTag("dialog_confirm_button")
             ) {
-                Text(confirmLabel, color = Color.White)
+                Text(strings.save, color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

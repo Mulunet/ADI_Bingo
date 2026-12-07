@@ -2,25 +2,14 @@
 <resources>
     <string name="app_name">Bingo Bigul</string>
     <string name="welcome_title">Welcome to Bingo Bigul</string>
-    <string name="login_button">Login</string>
-    <string name="register_button">Sign Up</string>
-    <string name="email_hint">Email address</string>
-    <string name="password_hint">Password</string>
-    <string name="name_hint">Full name</string>
-    <string name="switch_to_register">Don\'t have an account? Register here!</string>
-    <string name="switch_to_login">Already have an account? Sign in here!</string>
-    <string name="back_office_portal">Back Office Admin</string>
-    <string name="start_game">START GAME</string>
-    <string name="logout">LOGOUT</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_in_phone">Phone &amp; OTP</string>
+    <string name="logout">Logout</string>
     <string name="balance_label">Balance</string>
     <string name="wins_label">Wins</string>
     <string name="marketplace_title">Choose Your Bingo Cards</string>
-    <string name="card_price_note">2 coins per card • Win 50 coins per Bingo!</string>
+    <string name="card_price_note">2 coins per card • Play solo, turbo, or multiplayer</string>
     <string name="not_enough_balance_title">Insufficient Balance</string>
-    <string name="not_enough_balance_msg">Not enough coins for this card pack. Please deposit via Back Office or choose fewer cards.</string>
+    <string name="not_enough_balance_msg">Not enough coins for this entry. Choose fewer cards or earn wins in another round.</string>
     <string name="back_office_title">Bingo Bigul Back Office</string>
-    <string name="add_player">Add Player</string>
-    <string name="edit_player">Edit Player Data</string>
-    <string name="player_info">Player Info</string>
-    <string name="delete_player">Delete Player</string>
 </resources>

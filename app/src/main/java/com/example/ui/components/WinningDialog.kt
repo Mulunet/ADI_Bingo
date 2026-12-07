@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.model.GameConfig
+import com.example.data.model.GameMode
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BingoAmber
 import com.example.ui.theme.DeepRoyalViolet
 import com.example.ui.theme.GoldCoin
@@ -44,10 +46,18 @@ import com.example.ui.theme.RoyalPurple
 
 @Composable
 fun WinningDialog(
+    mode: GameMode,
     bingosWon: Int,
     prizeAmount: Int,
+    winnerName: String? = null,
+    winningPattern: String? = null,
+    didLocalUserWin: Boolean = false,
+    potAmount: Int = 0,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isCelebration = if (mode == GameMode.MULTIPLAYER) didLocalUserWin else bingosWon > 0
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -64,39 +74,46 @@ fun WinningDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (bingosWon > 0) {
+                if (isCelebration) {
                     Image(
                         painter = painterResource(id = R.drawable.img_winner_celebration_1796658749891),
-                        contentDescription = "Winner celebration trophy",
+                        contentDescription = strings.bingoAchieved,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(136.dp)
+                            .size(132.dp)
                             .clip(RoundedCornerShape(20.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(88.dp)
+                            .size(84.dp)
                             .clip(CircleShape)
                             .background(RoyalPurple.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.SentimentDissatisfied,
-                            contentDescription = "No Bingo this round",
+                            contentDescription = strings.noBingoTitle,
                             tint = RoyalPurple,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                     }
                 }
 
+                val headline = if (mode == GameMode.MULTIPLAYER) {
+                    if (winnerName.isNullOrBlank()) strings.noBingoTitle
+                    else strings.multiplayerWinnerTitle
+                } else {
+                    when {
+                        bingosWon == 0 -> strings.noBingoTitle
+                        bingosWon == 1 -> strings.oneBingoTitle
+                        bingosWon == 2 -> strings.twoBingoTitle
+                        else -> "$bingosWon ${strings.multiBingoTitle}"
+                    }
+                }
+
                 Text(
-                    text = when {
-                        bingosWon == 0 -> "No Bingo This Round"
-                        bingosWon == 1 -> "1 Bingo Winner!"
-                        bingosWon == 2 -> "Double Bingo Winner!"
-                        else -> "$bingosWon Bingos Jackpot!"
-                    },
+                    text = headline,
                     fontFamily = RobotoSlabFontFamily,
                     style = MaterialTheme.typography.headlineSmall,
                     color = DeepRoyalViolet,
@@ -117,27 +134,38 @@ fun WinningDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.MonetizationOn,
-                            contentDescription = "Prize coins",
+                            contentDescription = strings.potLabel,
                             tint = GoldCoin,
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.size(8.dp))
+                        val amountText = if (mode == GameMode.MULTIPLAYER) {
+                            "${strings.potLabel}: $potAmount ${strings.coinsUnit}"
+                        } else {
+                            "$bingosWon × ${GameConfig.PRIZE_PER_BINGO} = $prizeAmount ${strings.coinsUnit}"
+                        }
                         Text(
-                            text = "$bingosWon × ${GameConfig.PRIZE_PER_BINGO} = $prizeAmount coins",
+                            text = amountText,
                             fontFamily = RobotoSlabFontFamily,
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             color = BingoAmber
                         )
                     }
                 }
 
+                val bodyText = if (mode == GameMode.MULTIPLAYER) {
+                    when {
+                        winnerName.isNullOrBlank() -> strings.roundEndedNoWinner
+                        didLocalUserWin -> "${strings.multiplayerYouWon} (${winningPattern.orEmpty()})"
+                        else -> "$winnerName ${strings.multiplayerOtherWon} (${winningPattern.orEmpty()})"
+                    }
+                } else {
+                    if (bingosWon > 0) strings.winnerAddedToBalance else strings.noBingoHint
+                }
+
                 Text(
-                    text = if (bingosWon > 0) {
-                        "Your prize has been added to your balance!"
-                    } else {
-                        "Better luck on the next draw! Try picking more cards to boost your odds."
-                    },
+                    text = bodyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -154,7 +182,7 @@ fun WinningDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple)
                 ) {
                     Text(
-                        text = "OK",
+                        text = strings.ok,
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,27 +13,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,44 +44,51 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.LanguageToggleChip
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BingoAmber
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.DeepRoyalViolet
+import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.RobotoSlabFontFamily
 import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.VibrantPurple
-import com.example.ui.viewmodel.AuthMode
+import com.example.ui.viewmodel.AuthMethodTab
 import com.example.ui.viewmodel.AuthViewModel
 
 @Composable
 fun AuthScreen(
     viewModel: AuthViewModel,
-    onPlayerAuthenticated: () -> Unit,
-    onAdminAuthenticated: () -> Unit
+    currentLanguage: AppLanguage,
+    onToggleLanguage: () -> Unit,
+    onAuthSuccess: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var passwordVisible by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+
+    LaunchedEffect(Unit) {
+        viewModel.attemptAutoSignIn(context, onAuthSuccess)
+    }
 
     Box(
         modifier = Modifier
@@ -90,263 +98,284 @@ fun AuthScreen(
                     colors = listOf(DeepRoyalViolet, VibrantPurple, RoyalPurple)
                 )
             )
-            .systemBarsPadding()
-            .imePadding(),
-        contentAlignment = Alignment.Center
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 500.dp)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Hero Banner Art
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                LanguageToggleChip(
+                    currentLanguage = currentLanguage,
+                    onToggle = onToggleLanguage
+                )
+            }
+
             Image(
                 painter = painterResource(id = R.drawable.img_bingo_hero_banner_1796658748503),
-                contentDescription = "Bingo Bigul hero artwork",
+                contentDescription = strings.appTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(156.dp)
+                    .widthIn(max = 520.dp)
+                    .height(176.dp)
                     .clip(RoundedCornerShape(24.dp))
             )
 
             Text(
-                text = stringResource(R.string.app_name),
+                text = strings.welcomeTitle,
                 fontFamily = RobotoSlabFontFamily,
-                style = MaterialTheme.typography.displaySmall,
-                color = CreamText
+                style = MaterialTheme.typography.headlineMedium,
+                color = GoldCoin,
+                textAlign = TextAlign.Center
             )
 
-            Surface(
+            Text(
+                text = strings.authSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = CreamText.copy(alpha = 0.88f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 460.dp)
+            )
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 480.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp,
-                shadowElevation = 12.dp,
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
-                            selected = state.mode == AuthMode.PLAYER_LOGIN,
-                            onClick = { viewModel.setMode(AuthMode.PLAYER_LOGIN) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                            modifier = Modifier.testTag("mode_login_tab")
+                            selected = state.selectedTab == AuthMethodTab.GOOGLE,
+                            onClick = { viewModel.selectTab(AuthMethodTab.GOOGLE) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.testTag("auth_tab_google")
                         ) {
-                            Text("Login")
+                            Text(strings.googleTab, fontWeight = FontWeight.SemiBold)
                         }
                         SegmentedButton(
-                            selected = state.mode == AuthMode.PLAYER_REGISTER,
-                            onClick = { viewModel.setMode(AuthMode.PLAYER_REGISTER) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                            modifier = Modifier.testTag("mode_register_tab")
+                            selected = state.selectedTab == AuthMethodTab.PHONE_OTP,
+                            onClick = { viewModel.selectTab(AuthMethodTab.PHONE_OTP) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("auth_tab_phone")
                         ) {
-                            Text("Sign Up")
-                        }
-                        SegmentedButton(
-                            selected = state.mode == AuthMode.ADMIN_LOGIN,
-                            onClick = { viewModel.setMode(AuthMode.ADMIN_LOGIN) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                            modifier = Modifier.testTag("mode_admin_tab")
-                        ) {
-                            Text("Admin")
+                            Text(strings.phoneTab, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
-                    Text(
-                        text = when (state.mode) {
-                            AuthMode.PLAYER_LOGIN -> "Sign in to play American 75-ball Bingo"
-                            AuthMode.PLAYER_REGISTER -> "Create an account and get 50 bonus coins!"
-                            AuthMode.ADMIN_LOGIN -> "Bingo Bigul Back Office Portal"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    AnimatedVisibility(visible = state.mode == AuthMode.PLAYER_REGISTER) {
-                        OutlinedTextField(
-                            value = state.name,
-                            onValueChange = viewModel::onNameChange,
-                            label = { Text(stringResource(R.string.name_hint)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Person, contentDescription = null)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("register_name_input")
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = state.email,
-                        onValueChange = viewModel::onEmailChange,
-                        label = { Text(stringResource(R.string.email_hint)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (state.mode == AuthMode.ADMIN_LOGIN) {
-                                    Icons.Filled.AdminPanelSettings
-                                } else {
-                                    Icons.Filled.Email
-                                },
-                                contentDescription = null
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_email_input")
-                    )
-
-                    OutlinedTextField(
-                        value = state.password,
-                        onValueChange = viewModel::onPasswordChange,
-                        label = { Text(stringResource(R.string.password_hint)) },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Lock, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                                )
-                            }
-                        },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                viewModel.submit(
-                                    onPlayerSuccess = onPlayerAuthenticated,
-                                    onAdminSuccess = onAdminAuthenticated
-                                )
-                            }
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_password_input")
-                    )
-
-                    AnimatedVisibility(visible = state.errorMessage != null) {
+                    if (state.errorMessage != null) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = state.errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    if (state.infoMessage != null) {
+                        Surface(
+                            color = SuccessGreen.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = state.infoMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SuccessGreen,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    if (state.selectedTab == AuthMethodTab.GOOGLE) {
+                        Text(
+                            text = strings.googleNote,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Button(
+                            onClick = { viewModel.onGoogleSignInClicked(context, onAuthSuccess) },
+                            enabled = !state.isLoading,
+                            colors = ButtonDefaults.buttonColors(containerColor = BingoAmber),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("auth_error_banner")
+                                .height(54.dp)
+                                .testTag("google_sign_in_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ErrorOutline,
-                                    contentDescription = "Error",
-                                    tint = MaterialTheme.colorScheme.error
+                            if (state.isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(strings.signingIn, color = Color.White)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = strings.signInWithGoogle,
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = state.errorMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
+                                    text = strings.signInWithGoogle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White
                                 )
                             }
                         }
-                    }
-
-                    Button(
-                        onClick = {
-                            viewModel.submit(
-                                onPlayerSuccess = onPlayerAuthenticated,
-                                onAdminSuccess = onAdminAuthenticated
+                    } else {
+                        if (state.verificationId == null) {
+                            OutlinedTextField(
+                                value = state.displayName,
+                                onValueChange = viewModel::onDisplayNameChange,
+                                label = { Text(strings.displayNameLabel) },
+                                leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("phone_name_input")
                             )
-                        },
-                        enabled = !state.isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.mode == AuthMode.ADMIN_LOGIN) DeepRoyalViolet else RoyalPurple
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("auth_submit_button")
-                    ) {
-                        Text(
-                            text = when (state.mode) {
-                                AuthMode.PLAYER_LOGIN -> stringResource(R.string.login_button)
-                                AuthMode.PLAYER_REGISTER -> stringResource(R.string.register_button)
-                                AuthMode.ADMIN_LOGIN -> "Back Office Login"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
-                        )
-                    }
 
-                    if (state.mode != AuthMode.PLAYER_REGISTER) {
-                        OutlinedButton(
-                            onClick = viewModel::fillDemoCredentials,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("demo_fill_button")
-                        ) {
-                            Text(
-                                text = if (state.mode == AuthMode.ADMIN_LOGIN) {
-                                    "Use Demo Admin (testadmin@bingobigul.com)"
-                                } else {
-                                    "Use Demo Player (player@bingobigul.com)"
+                            OutlinedTextField(
+                                value = state.phoneNumber,
+                                onValueChange = viewModel::onPhoneNumberChange,
+                                label = { Text(strings.phoneNumberLabel) },
+                                placeholder = { Text(strings.phoneHint) },
+                                leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("phone_number_input")
+                            )
+
+                            Button(
+                                onClick = {
+                                    val activity = context as? Activity
+                                    if (activity != null) {
+                                        viewModel.sendPhoneOtp(activity, onAuthSuccess)
+                                    }
                                 },
-                                fontWeight = FontWeight.SemiBold,
-                                color = RoyalPurple
-                            )
-                        }
-                    }
-
-                    if (state.mode != AuthMode.ADMIN_LOGIN) {
-                        TextButton(
-                            onClick = {
-                                val nextMode = if (state.mode == AuthMode.PLAYER_LOGIN) {
-                                    AuthMode.PLAYER_REGISTER
+                                enabled = !state.isLoading,
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("send_otp_button")
+                            ) {
+                                if (state.isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
                                 } else {
-                                    AuthMode.PLAYER_LOGIN
+                                    Icon(Icons.Filled.Sms, contentDescription = strings.sendOtpCode, tint = Color.White)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(strings.sendOtpCode, color = Color.White)
                                 }
-                                viewModel.setMode(nextMode)
-                            },
-                            modifier = Modifier.testTag("toggle_auth_mode_button")
-                        ) {
+                            }
+
                             Text(
-                                text = if (state.mode == AuthMode.PLAYER_LOGIN) {
-                                    stringResource(R.string.switch_to_register)
-                                } else {
-                                    stringResource(R.string.switch_to_login)
-                                },
-                                color = BingoAmber
+                                text = strings.phoneProviderHelp,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else {
+                            Text(
+                                text = strings.otpSentHint,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            OutlinedTextField(
+                                value = state.otpCode,
+                                onValueChange = viewModel::onOtpCodeChange,
+                                label = { Text(strings.otpCodeLabel) },
+                                leadingIcon = { Icon(Icons.Filled.Sms, contentDescription = null) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("otp_code_input")
+                            )
+
+                            Button(
+                                onClick = { viewModel.verifyPhoneOtp(onAuthSuccess) },
+                                enabled = !state.isLoading,
+                                colors = ButtonDefaults.buttonColors(containerColor = BingoAmber),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("verify_otp_button")
+                            ) {
+                                if (state.isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text(strings.verifyAndSignIn, color = Color.White)
+                                }
+                            }
+
+                            TextButton(
+                                onClick = viewModel::resetPhoneStep,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Text(strings.resendOrChangePhone)
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            if (state.isAutoSigningIn) {
+                OutlinedButton(
+                    onClick = {},
+                    enabled = false,
+                    border = BorderStroke(1.dp, GoldCoin.copy(alpha = 0.4f))
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = GoldCoin,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.signingIn, color = CreamText)
+                }
+            }
         }
     }
 }

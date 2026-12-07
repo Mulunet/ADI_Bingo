@@ -1,0 +1,263 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             ('email' in request.auth.token) &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email == 'gmulunet@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidAdmin(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 30)) &&
+             data.balance is int && data.balance >= 0 && data.balance <= 1000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoundRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.mode is string && data.mode in ['MULTIPLAYER', 'FAST_BINGO', 'CLASSIC_SOLO'] &&
+             data.cardCount is int && data.cardCount >= 1 && data.cardCount <= 8 &&
+             data.cost is int && data.cost >= 2 && data.cost <= 16 &&
+             data.prize is int && data.prize >= 0 && data.prize <= 10000 &&
+             data.bingosWon is int && data.bingosWon >= 0 && data.bingosWon <= 8 &&
+             (!('winningPattern' in data) || data.winningPattern == null || (data.winningPattern is string && data.winningPattern.size() <= 60)) &&
+             (!('roomCode' in data) || data.roomCode == null || (data.roomCode is string && data.roomCode.size() <= 12)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.roomCode is string && data.roomCode.size() == 6 && data.roomCode.matches('^[A-Z0-9]{6}$') &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 50 &&
+             data.publicRoom is bool &&
+             data.status is string && data.status in ['waiting', 'countdown', 'playing', 'finished'] &&
+             data.cardPrice is int && data.cardPrice == 2 &&
+             data.potAmount is int && data.potAmount >= 2 && data.potAmount <= 10000 &&
+             data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 16 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 16 && data.memberUids[0] is string &&
+             data.memberRoster is list && data.memberRoster.size() >= 1 && data.memberRoster.size() <= 16 && data.memberRoster[0] is string &&
+             data.drawSequence is list && data.drawSequence.size() == 75 && data.drawSequence[0] is int &&
+             data.drawnCount is int && data.drawnCount >= 0 && data.drawnCount <= 75 &&
+             (!('winnerId' in data) || data.winnerId == null || (data.winnerId is string && data.winnerId.size() >= 1 && data.winnerId.size() <= 128)) &&
+             (!('winnerName' in data) || data.winnerName == null || (data.winnerName is string && data.winnerName.size() <= 50)) &&
+             (!('winningPattern' in data) || data.winningPattern == null || (data.winningPattern is string && data.winningPattern.size() <= 60)) &&
+             (!('winningCardId' in data) || data.winningCardId == null || (data.winningCardId is int && data.winningCardId >= 1 && data.winningCardId <= 8)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- ADMINS COLLECTION ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'createdAt']) &&
+                       isValidAdmin(incoming());
+      allow update: if isAdmin() && isValidId(uid) &&
+                       isValidAdmin(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // --- USERS COLLECTION (PII Isolated to Owner or Admin) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().balance == 50 &&
+                       incoming().wins == 0 &&
+                       incoming().keys().hasAll(['userId', 'name', 'balance', 'wins', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'balance', 'wins', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Admin adjustment (Back Office)
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'balance', 'wins', 'updatedAt'])) ||
+                         // Action: Owner display name update
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])) ||
+                         // Action: Owner buy-in spend (1..8 cards * 2 coins = max 16 coins)
+                         (isOwner(userId) &&
+                          incoming().balance < existing().balance &&
+                          (existing().balance - incoming().balance) <= 16 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])) ||
+                         // Action: Owner prize payout / wins increment
+                         (isOwner(userId) &&
+                          incoming().wins >= existing().wins &&
+                          (incoming().wins - existing().wins) <= 8 &&
+                          incoming().balance >= existing().balance &&
+                          (incoming().balance - existing().balance) <= 400 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'wins', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // --- USER ROUND HISTORY SUBCOLLECTION ---
+      match /rounds/{roundId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(roundId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(roundId) &&
+                         isOwner(userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)) &&
+                         incoming().keys().hasAll(['userId', 'mode', 'cardCount', 'cost', 'prize', 'bingosWon', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mode', 'cardCount', 'cost', 'prize', 'bingosWon', 'winningPattern', 'roomCode', 'createdAt']) &&
+                         isValidRoundRecord(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(roundId);
+      }
+    }
+
+    // --- MULTIPLAYER BINGO ROOMS ---
+    match /rooms/{roomId} {
+      // Single-doc get supports looking up a room by its 6-char roomCode before joining
+      allow get: if isSignedIn() && isValidId(roomId);
+
+      // List queries MUST filter to publicRoom == true or memberUids array-contains uid
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.publicRoom == true ||
+        request.auth.uid in resource.data.memberUids
+      );
+
+      allow create: if isSignedIn() && isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       incoming().roomCode == roomId &&
+                       incoming().hostId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberRoster.size() == 1 &&
+                       incoming().playerCount == 1 &&
+                       incoming().status == 'waiting' &&
+                       incoming().drawnCount == 0 &&
+                       incoming().potAmount <= 16 &&
+                       !('winnerId' in incoming()) &&
+                       !('winnerName' in incoming()) &&
+                       !('winningPattern' in incoming()) &&
+                       !('winningCardId' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'hostId', 'hostName', 'publicRoom', 'status',
+                         'cardPrice', 'potAmount', 'playerCount', 'memberUids',
+                         'memberRoster', 'drawSequence', 'drawnCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'hostId', 'hostName', 'publicRoom', 'status',
+                         'cardPrice', 'potAmount', 'playerCount', 'memberUids',
+                         'memberRoster', 'drawSequence', 'drawnCount',
+                         'winnerId', 'winnerName', 'winningPattern', 'winningCardId',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() && isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().cardPrice == existing().cardPrice &&
+                       incoming().drawSequence == existing().drawSequence &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           existing().status != 'finished' && (
+                             // Action: Player joins waiting room
+                             (existing().status == 'waiting' &&
+                              !(request.auth.uid in existing().memberUids) &&
+                              request.auth.uid in incoming().memberUids &&
+                              incoming().memberUids.hasAll(existing().memberUids) &&
+                              incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                              incoming().memberRoster.hasAll(existing().memberRoster) &&
+                              incoming().memberRoster.size() == existing().memberRoster.size() + 1 &&
+                              incoming().playerCount == existing().playerCount + 1 &&
+                              incoming().potAmount > existing().potAmount &&
+                              (incoming().potAmount - existing().potAmount) <= 16 &&
+                              incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberRoster', 'playerCount', 'potAmount', 'updatedAt'])) ||
+                             // Action: Host starts countdown or playing phase
+                             (request.auth.uid == existing().hostId &&
+                              ((existing().status == 'waiting' && incoming().status in ['countdown', 'playing']) ||
+                               (existing().status == 'countdown' && incoming().status == 'playing')) &&
+                              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                             // Action: Host advances ball draw or ends round cleanly
+                             (request.auth.uid == existing().hostId &&
+                              existing().status == 'playing' &&
+                              incoming().status in ['playing', 'finished'] &&
+                              incoming().drawnCount >= existing().drawnCount &&
+                              incoming().drawnCount <= 75 &&
+                              incoming().diff(existing()).affectedKeys().hasOnly(['drawnCount', 'status', 'updatedAt'])) ||
+                             // Action: First member to claim valid Bingo locks winner atomically
+                             (request.auth.uid in existing().memberUids &&
+                              existing().status == 'playing' &&
+                              incoming().status == 'finished' &&
+                              incoming().winnerId == request.auth.uid &&
+                              incoming().winnerName is string && incoming().winnerName.size() >= 1 &&
+                              incoming().winningPattern is string && incoming().winningPattern.size() >= 1 &&
+                              incoming().winningCardId is int &&
+                              incoming().diff(existing()).affectedKeys().hasOnly([
+                                'status', 'winnerId', 'winnerName', 'winningPattern', 'winningCardId', 'updatedAt'
+                              ]))
+                           )
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (
+        isAdmin() ||
+        (existing().hostId == request.auth.uid && existing().status == 'waiting')
+      );
+    }
+  }
+}

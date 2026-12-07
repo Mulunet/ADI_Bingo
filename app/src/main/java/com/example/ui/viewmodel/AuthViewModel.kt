@@ -1,129 +1,314 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
+import android.content.Context
+import android.util.Log
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.repository.AuthResult
-import com.example.data.repository.BingoRepository
+import com.example.R
+import com.example.data.repository.FirestoreBingoRepository
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.concurrent.TimeUnit
 
-enum class AuthMode {
-    PLAYER_LOGIN,
-    PLAYER_REGISTER,
-    ADMIN_LOGIN
+enum class AuthMethodTab {
+    GOOGLE,
+    PHONE_OTP
 }
 
 data class AuthUiState(
-    val mode: AuthMode = AuthMode.PLAYER_LOGIN,
-    val name: String = "",
-    val email: String = "",
-    val password: String = "",
+    val selectedTab: AuthMethodTab = AuthMethodTab.GOOGLE,
+    val displayName: String = "",
+    val phoneNumber: String = "",
+    val otpCode: String = "",
+    val verificationId: String? = null,
     val isLoading: Boolean = false,
+    val isAutoSigningIn: Boolean = true,
+    val infoMessage: String? = null,
     val errorMessage: String? = null
 )
 
 class AuthViewModel(
-    private val repository: BingoRepository
+    private val repository: FirestoreBingoRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            repository.ensureSeeded()
-        }
+    private var autoSignInAttempted = false
+
+    fun selectTab(tab: AuthMethodTab) {
+        _uiState.update { it.copy(selectedTab = tab, errorMessage = null, infoMessage = null) }
     }
 
-    fun setMode(mode: AuthMode) {
+    fun onDisplayNameChange(value: String) {
+        _uiState.update { it.copy(displayName = value.take(50), errorMessage = null) }
+    }
+
+    fun onPhoneNumberChange(value: String) {
+        _uiState.update { it.copy(phoneNumber = value.take(24), errorMessage = null) }
+    }
+
+    fun onOtpCodeChange(value: String) {
+        val digits = value.filter { it.isDigit() }.take(6)
+        _uiState.update { it.copy(otpCode = digits, errorMessage = null) }
+    }
+
+    fun resetPhoneStep() {
         _uiState.update {
             it.copy(
-                mode = mode,
-                errorMessage = null,
-                password = ""
+                verificationId = null,
+                otpCode = "",
+                infoMessage = null,
+                errorMessage = null
             )
         }
     }
 
-    fun onNameChange(value: String) {
-        _uiState.update { it.copy(name = value, errorMessage = null) }
-    }
+    fun attemptAutoSignIn(context: Context, onAuthSuccess: () -> Unit) {
+        if (autoSignInAttempted) return
+        autoSignInAttempted = true
 
-    fun onEmailChange(value: String) {
-        _uiState.update { it.copy(email = value, errorMessage = null) }
-    }
-
-    fun onPasswordChange(value: String) {
-        _uiState.update { it.copy(password = value, errorMessage = null) }
-    }
-
-    fun dismissError() {
-        _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    fun fillDemoCredentials() {
-        val currentMode = _uiState.value.mode
-        when (currentMode) {
-            AuthMode.PLAYER_LOGIN -> _uiState.update {
-                it.copy(email = "player@bingobigul.com", password = "Bingo123!", errorMessage = null)
+        if (Firebase.auth.currentUser != null) {
+            viewModelScope.launch {
+                repository.ensureUserProfile()
+                _uiState.update { it.copy(isAutoSigningIn = false) }
+                onAuthSuccess()
             }
-            AuthMode.ADMIN_LOGIN -> _uiState.update {
-                it.copy(email = "testadmin@bingobigul.com", password = "Bingo!@#", errorMessage = null)
-            }
-            AuthMode.PLAYER_REGISTER -> Unit
+            return
         }
-    }
 
-    fun submit(onPlayerSuccess: () -> Unit, onAdminSuccess: () -> Unit) {
-        val state = _uiState.value
-        if (state.isLoading) return
+        val clientId = try {
+            context.getString(R.string.default_web_client_id)
+        } catch (_: Exception) {
+            _uiState.update { it.copy(isAutoSigningIn = false) }
+            return
+        }
+
+        val credentialManager = CredentialManager.create(context)
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(true)
+            .setServerClientId(clientId)
+            .setAutoSelectEnabled(true)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (state.mode) {
-                AuthMode.PLAYER_LOGIN -> {
-                    when (val result = repository.loginPlayer(state.email, state.password)) {
-                        is AuthResult.Success -> {
-                            _uiState.update { it.copy(isLoading = false, password = "") }
-                            onPlayerSuccess()
+            try {
+                val cred = credentialManager.getCredential(context, request).credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                    repository.ensureUserProfile()
+                    _uiState.update { it.copy(isAutoSigningIn = false) }
+                    onAuthSuccess()
+                } else {
+                    _uiState.update { it.copy(isAutoSigningIn = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isAutoSigningIn = false) }
+            }
+        }
+    }
+
+    fun onGoogleSignInClicked(context: Context, onAuthSuccess: () -> Unit) {
+        val clientId = try {
+            context.getString(R.string.default_web_client_id)
+        } catch (_: Exception) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = "Google Sign-In configuration missing: default_web_client_id not found"
+                )
+            }
+            return
+        }
+
+        val credentialManager = CredentialManager.create(context)
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(signInOption)
+            .build()
+
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                val activityContext = (context as? Activity) ?: context
+                val cred = credentialManager.getCredential(activityContext, request).credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                    val profileResult = repository.ensureUserProfile()
+                    _uiState.update { it.copy(isLoading = false) }
+                    if (profileResult.isSuccess) {
+                        onAuthSuccess()
+                    } else {
+                        _uiState.update {
+                            it.copy(errorMessage = profileResult.exceptionOrNull()?.localizedMessage ?: "Failed to initialize player profile")
                         }
-                        is AuthResult.Error -> {
-                            _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
-                        }
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = "Unexpected credential type returned.")
                     }
                 }
-                AuthMode.PLAYER_REGISTER -> {
-                    when (val result = repository.registerPlayer(state.name, state.email, state.password)) {
-                        is AuthResult.Success -> {
-                            _uiState.update { it.copy(isLoading = false, password = "") }
-                            onPlayerSuccess()
-                        }
-                        is AuthResult.Error -> {
-                            _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
-                        }
-                    }
-                }
-                AuthMode.ADMIN_LOGIN -> {
-                    when (val result = repository.loginAdmin(state.email, state.password)) {
-                        is AuthResult.Success -> {
-                            _uiState.update { it.copy(isLoading = false, password = "") }
-                            onAdminSuccess()
-                        }
-                        is AuthResult.Error -> {
-                            _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
-                        }
-                    }
+            } catch (e: GetCredentialCancellationException) {
+                Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+                _uiState.update { it.copy(isLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Google Sign-In failed", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Google Sign-In failed."
+                    )
                 }
             }
         }
     }
 
-    class Factory(private val repository: BingoRepository) : ViewModelProvider.Factory {
+    fun sendPhoneOtp(activity: Activity, onAuthSuccess: () -> Unit) {
+        val rawPhone = _uiState.value.phoneNumber.trim()
+        val normalizedPhone = rawPhone.replace(" ", "").replace("-", "")
+        if (!normalizedPhone.startsWith("+") || normalizedPhone.length < 8) {
+            _uiState.update {
+                it.copy(errorMessage = "Enter phone number with country code, e.g. +15551234567 or +2917123456.")
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                signInWithPhoneCredential(credential, onAuthSuccess)
+            }
+
+            override fun onVerificationFailed(e: FirebaseException) {
+                Log.e(TAG, "Phone verification failed", e)
+                val friendlyMessage = if (e is FirebaseAuthException &&
+                    (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ||
+                        e.message?.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) == true)
+                ) {
+                    "Phone OTP sign-in is not enabled yet in Firebase Console → Authentication → Sign-in method. Please enable Phone provider or use Google Sign-In."
+                } else {
+                    e.localizedMessage ?: "Phone verification failed."
+                }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = friendlyMessage)
+                }
+            }
+
+            override fun onCodeSent(
+                verificationId: String,
+                token: PhoneAuthProvider.ForceResendingToken
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        verificationId = verificationId,
+                        infoMessage = "Verification code sent to $normalizedPhone."
+                    )
+                }
+            }
+        }
+
+        val options = PhoneAuthOptions.newBuilder(Firebase.auth)
+            .setPhoneNumber(normalizedPhone)
+            .setTimeout(60L, TimeUnit.SECONDS)
+            .setActivity(activity)
+            .setCallbacks(callbacks)
+            .build()
+        PhoneAuthProvider.verifyPhoneNumber(options)
+    }
+
+    fun verifyPhoneOtp(onAuthSuccess: () -> Unit) {
+        val verificationId = _uiState.value.verificationId
+        val code = _uiState.value.otpCode.trim()
+        if (verificationId.isNullOrBlank()) {
+            _uiState.update { it.copy(errorMessage = "Request an OTP code first.") }
+            return
+        }
+        if (code.length != 6) {
+            _uiState.update { it.copy(errorMessage = "Enter the 6-digit verification code.") }
+            return
+        }
+        val credential = PhoneAuthProvider.getCredential(verificationId, code)
+        signInWithPhoneCredential(credential, onAuthSuccess)
+    }
+
+    private fun signInWithPhoneCredential(
+        credential: PhoneAuthCredential,
+        onAuthSuccess: () -> Unit
+    ) {
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        val customName = _uiState.value.displayName.trim().takeIf { it.isNotBlank() }
+
+        viewModelScope.launch {
+            try {
+                Firebase.auth.signInWithCredential(credential).await()
+                val profileResult = repository.ensureUserProfile(displayNameOverride = customName)
+                _uiState.update { it.copy(isLoading = false) }
+                if (profileResult.isSuccess) {
+                    onAuthSuccess()
+                } else {
+                    _uiState.update {
+                        it.copy(errorMessage = profileResult.exceptionOrNull()?.localizedMessage ?: "Failed to create profile.")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Phone OTP sign-in failed", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Invalid or expired OTP code."
+                    )
+                }
+            }
+        }
+    }
+
+    class Factory(
+        private val repository: FirestoreBingoRepository
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = AuthViewModel(repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return AuthViewModel(repository) as T
+        }
+    }
+
+    private companion object {
+        const val TAG = "Auth"
     }
 }

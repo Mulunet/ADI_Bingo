@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ቢንጎ ቢጉል</string>
+    <string name="welcome_title">እንቋዕ ናብ ቢንጎ ቢጉል ብደሓን መጻእኩም</string>
+    <string name="sign_in_google">ብጉግል እተው</string>
+    <string name="sign_in_phone">ብቴሌፎንን ኮድን (OTP)</string>
+    <string name="logout">ውጻእ</string>
+    <string name="balance_label">ሚዛን</string>
+    <string name="wins_label">ዓወታት</string>
+    <string name="marketplace_title">ካርድታት ቢንጎ ምረጹ</string>
+    <string name="card_price_note">2 ሳንቲም ንሓንቲ ካርድ • ንበይንኻ፣ ቅጽበታዊ ወይ ብጉጅለ ተጻወት</string>
+    <string name="not_enough_balance_title">እኹል ሳንቲም የለን</string>
+    <string name="not_enough_balance_msg">ነዚ ጸወታ እኹል ሳንቲም የብልካን። ውሑድ ካርድታት ምረጽ።</string>
+    <string name="back_office_title">ቢንጎ ቢጉል ምምሕዳር</string>
+</resources>

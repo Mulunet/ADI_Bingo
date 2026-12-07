@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Back Office administrator record",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified administrator email"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted (FieldValue.serverTimestamp)"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Bingo Bigul player profile, wallet balance, and cumulative wins",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Player display name"
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional verified Google email (PII restricted to owner and admin)"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional verified phone number in E.164 format (PII restricted to owner and admin)"
+        },
+        "balance": {
+          "type": "integer",
+          "description": "Current coin balance (starts at 50 on account creation)"
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Cumulative Bingo wins"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp (FieldValue.serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp (FieldValue.serverTimestamp)"
+        }
+      },
+      "required": ["userId", "name", "balance", "wins", "createdAt", "updatedAt"]
+    },
+    "RoundRecord": {
+      "title": "RoundRecord",
+      "description": "Completed solo, Fast Bingo, or multiplayer match summary for a player",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["MULTIPLAYER", "FAST_BINGO", "CLASSIC_SOLO"],
+          "description": "Game mode played"
+        },
+        "cardCount": {
+          "type": "integer",
+          "description": "Number of 5x5 cards purchased (1..8)"
+        },
+        "cost": {
+          "type": "integer",
+          "description": "Total coins spent to enter the round"
+        },
+        "prize": {
+          "type": "integer",
+          "description": "Total coins won in the round"
+        },
+        "bingosWon": {
+          "type": "integer",
+          "description": "Number of Bingo patterns achieved"
+        },
+        "winningPattern": {
+          "type": "string",
+          "description": "Winning Bingo pattern name if any"
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "6-character multiplayer room code if mode is MULTIPLAYER"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when round concluded (FieldValue.serverTimestamp)"
+        }
+      },
+      "required": ["userId", "mode", "cardCount", "cost", "prize", "bingosWon", "createdAt"]
+    },
+    "BingoRoom": {
+      "title": "BingoRoom",
+      "description": "Real-time multiplayer American Bingo room with deterministic ball sequence and shared pot",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric room code (also document ID)"
+        },
+        "hostId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the host who created the room"
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of the host"
+        },
+        "publicRoom": {
+          "type": "boolean",
+          "description": "Whether the room appears in the public quick-join lobby"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "countdown", "playing", "finished"],
+          "description": "Current multiplayer lifecycle status"
+        },
+        "cardPrice": {
+          "type": "integer",
+          "description": "Coin cost per card (2)"
+        },
+        "potAmount": {
+          "type": "integer",
+          "description": "Shared coin pot accumulated from all players' card buy-ins"
+        },
+        "playerCount": {
+          "type": "integer",
+          "description": "Number of joined players (1..16)"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of joined player UIDs (max 16)"
+        },
+        "memberRoster": {
+          "type": "array",
+          "description": "Bounded list of compact player summaries ('uid|name|cardCount', max 16)"
+        },
+        "drawSequence": {
+          "type": "array",
+          "description": "Pre-shuffled sequence of 75 unique integers (1..75)"
+        },
+        "drawnCount": {
+          "type": "integer",
+          "description": "Number of balls currently revealed from drawSequence (0..75)"
+        },
+        "winnerId": {
+          "type": "string",
+          "description": "UID of the first player to claim a valid Bingo"
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Display name of the winning player"
+        },
+        "winningPattern": {
+          "type": "string",
+          "description": "Pattern achieved by the winner"
+        },
+        "winningCardId": {
+          "type": "integer",
+          "description": "Winning card index (1..8)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable room creation timestamp (FieldValue.serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last room state update timestamp (FieldValue.serverTimestamp)"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostId",
+        "hostName",
+        "publicRoom",
+        "status",
+        "cardPrice",
+        "potAmount",
+        "playerCount",
+        "memberUids",
+        "memberRoster",
+        "drawSequence",
+        "drawnCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role directory"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Player profiles and coin balances isolated to owner or admin"
+    },
+    "/users/{userId}/rounds/{roundId}": {
+      "schema": { "$ref": "#/entities/RoundRecord" },
+      "description": "Per-player match history ledger"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/BingoRoom" },
+      "description": "Shared multiplayer Bingo game rooms"
+    }
+  }
+}

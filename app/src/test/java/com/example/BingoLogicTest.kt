@@ -1,6 +1,10 @@
 package com.example
 
 import com.example.data.model.BingoColumn
+import com.example.data.model.GameConfig
+import com.example.data.model.GameMode
+import com.example.data.model.RoomRosterEntry
+import com.example.data.model.RoomStatus
 import com.example.domain.CardGenerator
 import com.example.domain.WinningPatterns
 import org.junit.Assert.assertEquals
@@ -38,32 +42,39 @@ class BingoLogicTest {
 
     @Test
     fun winningPatterns_detectsHorizontalVerticalDiagonalAndCorners() {
-        // Middle horizontal row (around FREE 33)
         assertEquals(
             "Horizontal Line",
             WinningPatterns.detectWinningPattern(setOf("13", "23", "43", "53"))
         )
-
-        // Middle vertical column (around FREE 33)
         assertEquals(
             "Vertical Line",
             WinningPatterns.detectWinningPattern(setOf("31", "32", "34", "35"))
         )
-
-        // Left diagonal
         assertEquals(
             "Diagonal Line",
             WinningPatterns.detectWinningPattern(setOf("11", "22", "44", "55"))
         )
-
-        // Four corners
         assertEquals(
             "Four Corners",
             WinningPatterns.detectWinningPattern(setOf("11", "15", "51", "55"))
         )
 
-        // Non-winning set
         assertFalse(WinningPatterns.checkHorizontalPattern(setOf("11", "21", "31", "41")))
         assertNull(WinningPatterns.detectWinningPattern(setOf("11", "21", "34", "55")))
+    }
+
+    @Test
+    fun fastBingoConfigAndRoomRosterEncoding_workCorrectly() {
+        assertEquals(1500L, GameConfig.FAST_DRAW_INTERVAL_MS)
+        assertEquals(GameMode.FAST_BINGO, GameMode.fromString("FAST_BINGO"))
+        assertEquals(GameMode.CLASSIC_SOLO, GameMode.fromString("UNKNOWN_MODE"))
+        assertEquals(RoomStatus.PLAYING, RoomStatus.fromWireValue("playing"))
+        assertEquals(RoomStatus.WAITING, RoomStatus.fromWireValue("unexpected"))
+
+        val encoded = RoomRosterEntry.encode("uid_1", "Dawit | K", 4)
+        val decoded = RoomRosterEntry.decode(encoded)
+        assertEquals("uid_1", decoded?.uid)
+        assertEquals("Dawit   K", decoded?.name)
+        assertEquals(4, decoded?.cardCount)
     }
 }
