@@ -5,10 +5,14 @@ import com.example.R
 import com.example.data.model.BingoRoom
 import com.example.data.model.GameConfig
 import com.example.data.model.GameMode
+import com.example.data.model.PaymentMethod
 import com.example.data.model.RoomRosterEntry
 import com.example.data.model.RoomStatus
 import com.example.data.model.RoundRecord
 import com.example.data.model.UserProfile
+import com.example.data.model.WalletTransaction
+import com.example.data.model.WalletTxStatus
+import com.example.data.model.WalletTxType
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -732,6 +736,239 @@ class FirestoreBingoRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- ETHIOPIAN WALLET TRANSACTIONS (TELEBIRR, CBE, CBE BIRR, M-PESA, BOA) ---
+
+    fun observeUserWalletTransactions(userId: String): Flow<List<WalletTransaction>> = flow {
+        if (userId.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "walletTransactions"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("userId", userId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        WalletTransaction::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(30)
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == userId) {
+                        handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun submitDepositRequest(
+        userName: String,
+        method: PaymentMethod,
+        amount: Long,
+        accountNumber: String,
+        accountHolderName: String,
+        referenceCode: String
+    ): Result<Unit> {
+        var docPath = "walletTransactions"
+        return try {
+            val uid = requireUserId()
+            require(amount in GameConfig.MIN_DEPOSIT_AMOUNT..GameConfig.MAX_WALLET_AMOUNT) {
+                "Deposit amount must be between ${GameConfig.MIN_DEPOSIT_AMOUNT} and ${GameConfig.MAX_WALLET_AMOUNT} ETB."
+            }
+            val cleanAccount = accountNumber.trim()
+            val cleanHolder = accountHolderName.trim()
+            val cleanRef = referenceCode.trim()
+            require(cleanAccount.length in 4..40) { "Enter a valid phone or bank account number." }
+            require(cleanHolder.length in 2..60) { "Enter the account holder name." }
+            require(cleanRef.length in 3..64) { "Enter the payment reference / transaction ID." }
+
+            val txRef = db.collection("walletTransactions").document()
+            docPath = txRef.path
+            val safeUserName = userName.trim().ifBlank { "Player" }.take(50)
+
+            val payload = mapOf<String, Any?>(
+                "userId" to uid,
+                "userName" to safeUserName,
+                "type" to WalletTxType.DEPOSIT.name,
+                "method" to method.wireValue,
+                "amount" to amount,
+                "accountNumber" to cleanAccount.take(40),
+                "accountHolderName" to cleanHolder.take(60),
+                "referenceCode" to cleanRef.take(64),
+                "status" to WalletTxStatus.PENDING.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            txRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitWithdrawRequest(
+        userName: String,
+        method: PaymentMethod,
+        amount: Long,
+        accountNumber: String,
+        accountHolderName: String
+    ): Result<Unit> {
+        var docPath = "walletTransactions"
+        return try {
+            val uid = requireUserId()
+            require(amount in GameConfig.MIN_WITHDRAW_AMOUNT..GameConfig.MAX_WALLET_AMOUNT) {
+                "Withdrawal amount must be between ${GameConfig.MIN_WITHDRAW_AMOUNT} and ${GameConfig.MAX_WALLET_AMOUNT} ETB."
+            }
+            val cleanAccount = accountNumber.trim()
+            val cleanHolder = accountHolderName.trim()
+            require(cleanAccount.length in 4..40) { "Enter a valid recipient phone or bank account number." }
+            require(cleanHolder.length in 2..60) { "Enter the recipient account holder name." }
+
+            val userRef = db.collection("users").document(uid)
+            val txRef = db.collection("walletTransactions").document()
+            docPath = txRef.path
+            val safeUserName = userName.trim().ifBlank { "Player" }.take(50)
+
+            db.runTransaction { tx ->
+                val userSnap = tx.get(userRef)
+                val currentBalance = userSnap.getLong("balance") ?: 0L
+                check(currentBalance >= amount) { "Insufficient balance for withdrawal." }
+
+                tx.update(
+                    userRef,
+                    mapOf(
+                        "balance" to (currentBalance - amount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                val payload = mapOf<String, Any?>(
+                    "userId" to uid,
+                    "userName" to safeUserName,
+                    "type" to WalletTxType.WITHDRAW.name,
+                    "method" to method.wireValue,
+                    "amount" to amount,
+                    "accountNumber" to cleanAccount.take(40),
+                    "accountHolderName" to cleanHolder.take(60),
+                    "status" to WalletTxStatus.PENDING.name,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                tx.set(txRef, payload)
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAllWalletTransactions(): Flow<List<WalletTransaction>> = flow {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "walletTransactions"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        WalletTransaction::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == uid) {
+                        handleFirestoreError(firestoreError ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun adminResolveWalletTransaction(
+        txModel: WalletTransaction,
+        approve: Boolean,
+        adminNote: String? = null,
+        payoutReference: String? = null
+    ): Result<Unit> {
+        val docPath = "walletTransactions/${txModel.id}"
+        return try {
+            requireUserId()
+            require(txModel.id.isNotBlank()) { "Transaction ID missing" }
+            val txRef = db.collection("walletTransactions").document(txModel.id)
+            val userRef = db.collection("users").document(txModel.userId)
+            val newStatus = if (approve) WalletTxStatus.APPROVED.name else WalletTxStatus.REJECTED.name
+
+            db.runTransaction { tx ->
+                val txSnap = tx.get(txRef)
+                val currentStatus = txSnap.getString("status") ?: WalletTxStatus.PENDING.name
+                check(currentStatus == WalletTxStatus.PENDING.name) {
+                    "This request has already been processed."
+                }
+                val userSnap = tx.get(userRef)
+                val currentBalance = userSnap.getLong("balance") ?: 0L
+                val txType = WalletTxType.fromString(txSnap.getString("type") ?: txModel.type)
+                val txAmount = txSnap.getLong("amount") ?: txModel.amount
+
+                val shouldCreditUser =
+                    (txType == WalletTxType.DEPOSIT && approve) ||
+                        (txType == WalletTxType.WITHDRAW && !approve)
+
+                if (shouldCreditUser) {
+                    val newBalance = (currentBalance + txAmount).coerceAtMost(1_000_000L)
+                    tx.update(
+                        userRef,
+                        mapOf(
+                            "balance" to newBalance,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                val updates = mutableMapOf<String, Any>(
+                    "status" to newStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                val cleanNote = adminNote?.trim()?.takeIf { it.isNotBlank() }?.take(160)
+                if (cleanNote != null) {
+                    updates["adminNote"] = cleanNote
+                }
+                val cleanRef = payoutReference?.trim()?.takeIf { it.isNotBlank() }?.take(64)
+                if (cleanRef != null) {
+                    updates["referenceCode"] = cleanRef
+                }
+                tx.update(txRef, updates)
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }

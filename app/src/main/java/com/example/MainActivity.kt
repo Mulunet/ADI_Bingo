@@ -18,6 +18,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.model.GameMode
+import com.example.data.model.WalletTxType
 import com.example.data.repository.FirestoreBingoRepository
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -26,17 +27,20 @@ import com.example.ui.navigation.BackOfficeRoute
 import com.example.ui.navigation.GameRoute
 import com.example.ui.navigation.LobbyRoute
 import com.example.ui.navigation.RoomStagingRoute
+import com.example.ui.navigation.WalletRoute
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BackOfficeScreen
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.LobbyScreen
 import com.example.ui.screens.RoomStagingScreen
+import com.example.ui.screens.WalletScreen
 import com.example.ui.theme.BingoBigulTheme
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.BackOfficeViewModel
 import com.example.ui.viewmodel.GameViewModel
 import com.example.ui.viewmodel.LobbyViewModel
 import com.example.ui.viewmodel.RoomStagingViewModel
+import com.example.ui.viewmodel.WalletViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -67,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 BingoBigulTheme {
                     AppContent(
                         currentLanguage = currentLanguage,
-                        onToggleLanguage = app.preferences::toggleLanguage
+                        onSelectLanguage = app.preferences::setLanguage
                     )
                 }
             }
@@ -78,7 +82,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppContent(
     currentLanguage: AppLanguage,
-    onToggleLanguage: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     auth: FirebaseAuth = Firebase.auth
 ) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
@@ -98,7 +102,7 @@ private fun AppContent(
         AuthScreen(
             viewModel = authVm,
             currentLanguage = currentLanguage,
-            onToggleLanguage = onToggleLanguage,
+            onSelectLanguage = onSelectLanguage,
             onAuthSuccess = {}
         )
     } else {
@@ -107,7 +111,7 @@ private fun AppContent(
             AuthenticatedAppNavHost(
                 currentUserId = uid,
                 currentLanguage = currentLanguage,
-                onToggleLanguage = onToggleLanguage
+                onSelectLanguage = onSelectLanguage
             )
         }
     }
@@ -117,7 +121,7 @@ private fun AppContent(
 private fun AuthenticatedAppNavHost(
     currentUserId: String,
     currentLanguage: AppLanguage,
-    onToggleLanguage: () -> Unit
+    onSelectLanguage: (AppLanguage) -> Unit
 ) {
     val navController = rememberNavController()
 
@@ -140,7 +144,10 @@ private fun AuthenticatedAppNavHost(
             LobbyScreen(
                 viewModel = lobbyVm,
                 currentLanguage = currentLanguage,
-                onToggleLanguage = onToggleLanguage,
+                onSelectLanguage = onSelectLanguage,
+                onOpenWallet = { txType ->
+                    navController.navigate(WalletRoute(initialTab = txType.name))
+                },
                 onStartSoloGame = { mode, cardCount ->
                     navController.navigate(GameRoute(modeName = mode.name, cardCount = cardCount))
                 },
@@ -149,6 +156,34 @@ private fun AuthenticatedAppNavHost(
                 },
                 onOpenBackOffice = {
                     navController.navigate(BackOfficeRoute)
+                }
+            )
+        }
+
+        composable<WalletRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<WalletRoute>()
+            val initialTab = WalletTxType.fromString(route.initialTab)
+            val walletVm: WalletViewModel = viewModel(
+                key = "${currentUserId}_wallet_${route.initialTab}",
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) as BingoApplication
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        WalletViewModel(
+                            repository = FirestoreBingoRepository(db),
+                            currentUserId = currentUserId,
+                            initialTab = initialTab
+                        )
+                    }
+                }
+            )
+            WalletScreen(
+                viewModel = walletVm,
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage,
+                onBack = {
+                    navController.popBackStack<LobbyRoute>(inclusive = false)
                 }
             )
         }
@@ -236,7 +271,7 @@ private fun AuthenticatedAppNavHost(
             BackOfficeScreen(
                 viewModel = backOfficeVm,
                 currentLanguage = currentLanguage,
-                onToggleLanguage = onToggleLanguage,
+                onSelectLanguage = onSelectLanguage,
                 onBackToLobby = {
                     navController.popBackStack<LobbyRoute>(inclusive = false)
                 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">አዲ ቢንጎ</string>
+    <string name="welcome_title">እንኳን ወደ አዲ ቢንጎ በደህና መጡ</string>
+    <string name="sign_in_google">በGoogle ይግቡ</string>
+    <string name="sign_in_phone">ስልክ እና OTP</string>
+    <string name="logout">ውጣ</string>
+    <string name="balance_label">ቀሪ ሂሳብ</string>
+    <string name="wins_label">ድሎች</string>
+    <string name="marketplace_title">የቢንጎ ካርዶችዎን ይምረጡ</string>
+    <string name="card_price_note">በካርድ 2 ሳንቲም • በብቸኝነት፣ በፍጥነት ወይም በቡድን ይጫወቱ</string>
+    <string name="not_enough_balance_title">በቂ ሂሳብ የለም</string>
+    <string name="not_enough_balance_msg">ለዚህ ጨዋታ በቂ ሳንቲም የለዎትም። በቴሌብር ወይም በCBE ገንዘብ ያስገቡ ወይም ጥቂት ካርዶችን ይምረጡ።</string>
+    <string name="back_office_title">አዲ ቢንጎ አስተዳደር</string>
+</resources>

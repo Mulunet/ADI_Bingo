@@ -351,3 +351,120 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
     })
   );
 });
+
+test("Wallet transactions: Telebirr/CBE deposit, withdrawal escrow, query isolation, and admin approval", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      name: "Alice",
+      phone: "+251955005400",
+      balance: 200,
+      wins: 0,
+      createdAt: pastDate(10000),
+      updatedAt: pastDate(10000),
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  // Owner submits a valid Telebirr deposit request (PENDING)
+  await assertSucceeds(
+    aliceDb.collection("walletTransactions").doc("dep_1").set({
+      userId: ALICE_UID,
+      userName: "Alice",
+      type: "DEPOSIT",
+      method: "TELEBIRR",
+      amount: 100,
+      accountNumber: "+251955005400",
+      accountHolderName: "Alice Tesfaye",
+      referenceCode: "BGC992817",
+      status: "PENDING",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Cannot self-approve deposit or create pre-approved deposit
+  await assertFails(
+    aliceDb.collection("walletTransactions").doc("dep_cheat").set({
+      userId: ALICE_UID,
+      userName: "Alice",
+      type: "DEPOSIT",
+      method: "CBE",
+      amount: 500,
+      accountNumber: "1000123456789",
+      accountHolderName: "Alice Tesfaye",
+      referenceCode: "FT24001",
+      status: "APPROVED",
+      createdAt: pastDate(1500),
+      updatedAt: pastDate(1500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("walletTransactions").doc("dep_1").update({
+      status: "APPROVED",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Deposit without reference code fails
+  await assertFails(
+    aliceDb.collection("walletTransactions").doc("dep_noref").set({
+      userId: ALICE_UID,
+      userName: "Alice",
+      type: "DEPOSIT",
+      method: "CBE",
+      amount: 100,
+      accountNumber: "1000123456789",
+      accountHolderName: "Alice Tesfaye",
+      status: "PENDING",
+      createdAt: pastDate(1500),
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Owner can deduct withdrawal escrow on user profile & submit CBE withdrawal request
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      balance: 150,
+      updatedAt: pastDate(1200),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("walletTransactions").doc("wd_1").set({
+      userId: ALICE_UID,
+      userName: "Alice",
+      type: "WITHDRAW",
+      method: "CBE",
+      amount: 50,
+      accountNumber: "1000123456789",
+      accountHolderName: "Alice Tesfaye",
+      status: "PENDING",
+      createdAt: pastDate(1200),
+      updatedAt: pastDate(1200),
+    })
+  );
+
+  // Query alignment: owner filtered query succeeds; cross-user / unfiltered non-admin fails
+  await assertSucceeds(
+    aliceDb.collection("walletTransactions").where("userId", "==", ALICE_UID).get()
+  );
+  await assertFails(bobDb.collection("walletTransactions").where("userId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("walletTransactions").get());
+
+  // Verified admin lists all & approves deposit
+  await assertSucceeds(adminDb.collection("walletTransactions").get());
+  await assertSucceeds(
+    adminDb.collection("walletTransactions").doc("dep_1").update({
+      status: "APPROVED",
+      adminNote: "Verified Telebirr ref",
+      updatedAt: pastDate(500),
+    })
+  );
+});
+

@@ -92,6 +92,23 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidWalletTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 50 &&
+             data.type is string && data.type in ['DEPOSIT', 'WITHDRAW'] &&
+             data.method is string && data.method in ['TELEBIRR', 'CBE', 'CBE_BIRR', 'MPESA', 'BOA'] &&
+             data.amount is int &&
+             ((data.type == 'DEPOSIT' && data.amount >= 10 && data.amount <= 10000) ||
+              (data.type == 'WITHDRAW' && data.amount >= 20 && data.amount <= 10000)) &&
+             data.accountNumber is string && data.accountNumber.size() >= 4 && data.accountNumber.size() <= 40 &&
+             data.accountHolderName is string && data.accountHolderName.size() >= 2 && data.accountHolderName.size() <= 60 &&
+             (!('referenceCode' in data) || data.referenceCode == null || (data.referenceCode is string && data.referenceCode.size() <= 64)) &&
+             data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 160)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- ADMINS COLLECTION ---
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -133,10 +150,11 @@ service cloud.firestore {
                          // Action: Owner display name update
                          (isOwner(userId) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])) ||
-                         // Action: Owner buy-in spend (1..8 cards * 2 coins = max 16 coins)
+                         // Action: Owner buy-in spend or withdrawal escrow hold (never minting)
                          (isOwner(userId) &&
                           incoming().balance < existing().balance &&
-                          (existing().balance - incoming().balance) <= 16 &&
+                          incoming().balance >= 0 &&
+                          (existing().balance - incoming().balance) <= 10000 &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])) ||
                          // Action: Owner prize payout / wins increment
                          (isOwner(userId) &&
@@ -258,6 +276,45 @@ service cloud.firestore {
         isAdmin() ||
         (existing().hostId == request.auth.uid && existing().status == 'waiting')
       );
+    }
+
+    // --- ETHIOPIAN WALLET TRANSACTIONS (DEPOSIT / WITHDRAW) ---
+    match /walletTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(txId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                       incoming().keys().hasAll([
+                         'userId', 'userName', 'type', 'method', 'amount',
+                         'accountNumber', 'accountHolderName', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userName', 'type', 'method', 'amount',
+                         'accountNumber', 'accountHolderName', 'referenceCode',
+                         'status', 'adminNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       (incoming().type == 'WITHDRAW' ||
+                        ('referenceCode' in incoming() && incoming().referenceCode is string && incoming().referenceCode.size() >= 3)) &&
+                       isValidWalletTransaction(incoming());
+
+      allow update: if isAdmin() && isValidId(txId) &&
+                       existing().status == 'PENDING' &&
+                       incoming().status in ['APPROVED', 'REJECTED'] &&
+                       incoming().userId == existing().userId &&
+                       incoming().userName == existing().userName &&
+                       incoming().type == existing().type &&
+                       incoming().method == existing().method &&
+                       incoming().amount == existing().amount &&
+                       incoming().accountNumber == existing().accountNumber &&
+                       incoming().accountHolderName == existing().accountHolderName &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'referenceCode', 'adminNote', 'updatedAt']) &&
+                       isValidWalletTransaction(incoming());
+
+      allow delete: if isAdmin() && isValidId(txId);
     }
   }
 }

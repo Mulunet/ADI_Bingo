@@ -3,10 +3,16 @@ package com.example
 import com.example.data.model.BingoColumn
 import com.example.data.model.GameConfig
 import com.example.data.model.GameMode
+import com.example.data.model.PaymentMethod
 import com.example.data.model.RoomRosterEntry
 import com.example.data.model.RoomStatus
+import com.example.data.model.WalletTransaction
+import com.example.data.model.WalletTxStatus
+import com.example.data.model.WalletTxType
 import com.example.domain.CardGenerator
 import com.example.domain.WinningPatterns
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.stringsFor
 import com.example.ui.viewmodel.AuthViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,5 +98,33 @@ class BingoLogicTest {
         assertNull(AuthViewModel.normalizeEthiopianPhoneNumber("+251"))
         assertNull(AuthViewModel.normalizeEthiopianPhoneNumber(""))
         assertNull(AuthViewModel.normalizeEthiopianPhoneNumber("12345"))
+    }
+
+    @Test
+    fun amharicStringsAndEthiopianPaymentMethods_parseSafely() {
+        assertEquals(AppLanguage.AMHARIC, AppLanguage.fromCode("am"))
+        assertEquals(AppLanguage.TIGRINYA, AppLanguage.fromCode("ti"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromCode("unknown"))
+
+        val amStrings = stringsFor(AppLanguage.AMHARIC)
+        assertEquals("አዲ ቢንጎ", amStrings.appTitle)
+        assertEquals("ገንዘብ ማስገባት", amStrings.depositAction)
+        assertEquals("ገንዘብ ማውጣት", amStrings.withdrawAction)
+
+        assertEquals(PaymentMethod.TELEBIRR, PaymentMethod.fromWireValue("TELEBIRR"))
+        assertEquals(PaymentMethod.CBE, PaymentMethod.fromWireValue("CBE"))
+        assertEquals(PaymentMethod.CBE_BIRR, PaymentMethod.fromWireValue("CBE_BIRR"))
+        assertEquals(PaymentMethod.MPESA, PaymentMethod.fromWireValue("MPESA"))
+        assertEquals(PaymentMethod.BOA, PaymentMethod.fromWireValue("BOA"))
+        assertEquals(PaymentMethod.TELEBIRR, PaymentMethod.fromWireValue("UNEXPECTED"))
+
+        val tx = WalletTransaction(
+            type = "WITHDRAW",
+            method = "CBE",
+            status = "APPROVED"
+        )
+        assertEquals(WalletTxType.WITHDRAW, tx.parsedType())
+        assertEquals(PaymentMethod.CBE, tx.parsedMethod())
+        assertEquals(WalletTxStatus.APPROVED, tx.parsedStatus())
     }
 }

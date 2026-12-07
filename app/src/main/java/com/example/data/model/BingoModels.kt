@@ -27,6 +27,9 @@ object GameConfig {
     const val INITIAL_PLAYER_BALANCE = 50L
     const val MAX_CARDS = 8
     const val MAX_ROOM_PLAYERS = 16
+    const val MIN_DEPOSIT_AMOUNT = 10L
+    const val MIN_WITHDRAW_AMOUNT = 20L
+    const val MAX_WALLET_AMOUNT = 10_000L
 }
 
 enum class GameMode {
@@ -181,3 +184,99 @@ data class BingoRoom(
     fun parsedStatus(): RoomStatus = RoomStatus.fromWireValue(status)
     fun rosterEntries(): List<RoomRosterEntry> = memberRoster.mapNotNull(RoomRosterEntry::decode)
 }
+
+enum class PaymentMethod(
+    val wireValue: String,
+    val displayName: String,
+    val receivingAccount: String,
+    val isMobileWallet: Boolean,
+    val accentColor: Color
+) {
+    TELEBIRR(
+        wireValue = "TELEBIRR",
+        displayName = "Telebirr",
+        receivingAccount = "+251 911 251 888",
+        isMobileWallet = true,
+        accentColor = Color(0xFF00897B)
+    ),
+    CBE(
+        wireValue = "CBE",
+        displayName = "CBE",
+        receivingAccount = "1000542189012",
+        isMobileWallet = false,
+        accentColor = Color(0xFF6A1B9A)
+    ),
+    CBE_BIRR(
+        wireValue = "CBE_BIRR",
+        displayName = "CBE Birr",
+        receivingAccount = "+251 911 251 888",
+        isMobileWallet = true,
+        accentColor = Color(0xFF8E24AA)
+    ),
+    MPESA(
+        wireValue = "MPESA",
+        displayName = "M-Pesa",
+        receivingAccount = "+251 711 251 888",
+        isMobileWallet = true,
+        accentColor = Color(0xFF2E7D32)
+    ),
+    BOA(
+        wireValue = "BOA",
+        displayName = "Abyssinia",
+        receivingAccount = "148290123451",
+        isMobileWallet = false,
+        accentColor = Color(0xFFC68400)
+    );
+
+    companion object {
+        fun fromWireValue(raw: String?): PaymentMethod {
+            return entries.firstOrNull { it.wireValue.equals(raw, ignoreCase = true) } ?: TELEBIRR
+        }
+    }
+}
+
+enum class WalletTxType {
+    DEPOSIT,
+    WITHDRAW;
+
+    companion object {
+        fun fromString(raw: String?): WalletTxType {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DEPOSIT
+        }
+    }
+}
+
+enum class WalletTxStatus {
+    PENDING,
+    APPROVED,
+    REJECTED;
+
+    companion object {
+        fun fromString(raw: String?): WalletTxStatus {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PENDING
+        }
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class WalletTransaction(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val type: String = WalletTxType.DEPOSIT.name,
+    val method: String = PaymentMethod.TELEBIRR.wireValue,
+    val amount: Long = 50L,
+    val accountNumber: String = "",
+    val accountHolderName: String = "",
+    val referenceCode: String? = null,
+    val status: String = WalletTxStatus.PENDING.name,
+    val adminNote: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedType(): WalletTxType = WalletTxType.fromString(type)
+    fun parsedMethod(): PaymentMethod = PaymentMethod.fromWireValue(method)
+    fun parsedStatus(): WalletTxStatus = WalletTxStatus.fromString(status)
+}
+

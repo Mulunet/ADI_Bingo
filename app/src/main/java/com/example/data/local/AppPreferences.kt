@@ -10,10 +10,10 @@ import java.util.Locale
 class AppPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val defaultLanguage = if (Locale.getDefault().language == "ti") {
-        AppLanguage.TIGRINYA
-    } else {
-        AppLanguage.ENGLISH
+    private val defaultLanguage = when (Locale.getDefault().language) {
+        "ti" -> AppLanguage.TIGRINYA
+        "am" -> AppLanguage.AMHARIC
+        else -> AppLanguage.ENGLISH
     }
 
     private val _language = MutableStateFlow(
@@ -39,10 +39,10 @@ class AppPreferences(context: Context) {
     }
 
     fun toggleLanguage() {
-        val next = if (_language.value == AppLanguage.ENGLISH) {
-            AppLanguage.TIGRINYA
-        } else {
-            AppLanguage.ENGLISH
+        val next = when (_language.value) {
+            AppLanguage.ENGLISH -> AppLanguage.TIGRINYA
+            AppLanguage.TIGRINYA -> AppLanguage.AMHARIC
+            AppLanguage.AMHARIC -> AppLanguage.ENGLISH
         }
         setLanguage(next)
     }

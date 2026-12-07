@@ -6,6 +6,11 @@ import kotlinx.serialization.Serializable
 object LobbyRoute
 
 @Serializable
+data class WalletRoute(
+    val initialTab: String = "DEPOSIT"
+)
+
+@Serializable
 data class RoomStagingRoute(
     val roomCode: String,
     val cardCount: Int

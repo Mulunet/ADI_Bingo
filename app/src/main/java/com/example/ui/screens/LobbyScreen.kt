@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
@@ -81,6 +83,7 @@ import com.example.data.model.BingoRoom
 import com.example.data.model.GameConfig
 import com.example.data.model.GameMode
 import com.example.data.model.RoundRecord
+import com.example.data.model.WalletTxType
 import com.example.ui.components.LanguageToggleChip
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -100,7 +103,8 @@ import com.example.ui.viewmodel.LobbyViewModel
 fun LobbyScreen(
     viewModel: LobbyViewModel,
     currentLanguage: AppLanguage,
-    onToggleLanguage: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onOpenWallet: (WalletTxType) -> Unit,
     onStartSoloGame: (GameMode, Int) -> Unit,
     onEnterRoomStaging: (roomCode: String, cardCount: Int) -> Unit,
     onOpenBackOffice: () -> Unit
@@ -163,7 +167,7 @@ fun LobbyScreen(
                         ) {
                             LanguageToggleChip(
                                 currentLanguage = currentLanguage,
-                                onToggle = onToggleLanguage
+                                onSelectLanguage = onSelectLanguage
                             )
                             if (successState?.isAdmin == true) {
                                 IconButton(
@@ -213,8 +217,10 @@ fun LobbyScreen(
                         }
 
                         Surface(
+                            onClick = { onOpenWallet(WalletTxType.DEPOSIT) },
                             shape = RoundedCornerShape(14.dp),
-                            color = BingoAmber
+                            color = BingoAmber,
+                            modifier = Modifier.testTag("lobby_balance_chip")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -255,6 +261,64 @@ fun LobbyScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(strings.logout, color = CreamText, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    // Quick Deposit & Withdraw Strip (Telebirr, CBE, CBE Birr, M-Pesa, Abyssinia)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onOpenWallet(WalletTxType.DEPOSIT) },
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("lobby_deposit_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ArrowDownward,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${strings.depositAction} (Telebirr / CBE)",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onOpenWallet(WalletTxType.WITHDRAW) },
+                            border = BorderStroke(1.dp, GoldCoin.copy(alpha = 0.7f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(0.75f)
+                                .height(40.dp)
+                                .testTag("lobby_withdraw_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ArrowUpward,
+                                contentDescription = null,
+                                tint = GoldCoin,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.withdrawAction,
+                                color = GoldCoin,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -681,6 +745,18 @@ fun LobbyScreen(
             title = { Text(strings.insufficientBalanceTitle) },
             text = { Text(strings.insufficientBalanceMsg) },
             confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissInsufficientBalanceDialog()
+                        onOpenWallet(WalletTxType.DEPOSIT)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                    modifier = Modifier.testTag("insufficient_balance_deposit_button")
+                ) {
+                    Text(strings.depositNow, color = Color.White)
+                }
+            },
+            dismissButton = {
                 TextButton(
                     onClick = viewModel::dismissInsufficientBalanceDialog,
                     modifier = Modifier.testTag("insufficient_balance_ok_button")

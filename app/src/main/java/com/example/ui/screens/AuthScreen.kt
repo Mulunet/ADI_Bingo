@@ -79,7 +79,7 @@ import com.example.ui.viewmodel.AuthViewModel
 fun AuthScreen(
     viewModel: AuthViewModel,
     currentLanguage: AppLanguage,
-    onToggleLanguage: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,7 +118,7 @@ fun AuthScreen(
             ) {
                 LanguageToggleChip(
                     currentLanguage = currentLanguage,
-                    onToggle = onToggleLanguage
+                    onSelectLanguage = onSelectLanguage
                 )
             }
 

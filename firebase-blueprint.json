@@ -206,6 +206,78 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Player deposit or withdrawal request via Ethiopian payment rails (Telebirr, CBE, CBE Birr, M-Pesa, Bank of Abyssinia)",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "userName": {
+          "type": "string",
+          "description": "Player display name"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEPOSIT", "WITHDRAW"],
+          "description": "Wallet operation direction"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["TELEBIRR", "CBE", "CBE_BIRR", "MPESA", "BOA"],
+          "description": "Ethiopian mobile wallet or bank rail"
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Amount in ETB/Coins (10..10000 for deposit, 20..10000 for withdraw)"
+        },
+        "accountNumber": {
+          "type": "string",
+          "description": "Player phone number or bank account number"
+        },
+        "accountHolderName": {
+          "type": "string",
+          "description": "Sender or recipient account holder full name"
+        },
+        "referenceCode": {
+          "type": "string",
+          "description": "Payment reference / transaction ID (required for deposits, optional admin payout ref on withdrawals)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Verification status managed by Back Office admins"
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional note from Back Office reviewer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable submission timestamp (FieldValue.serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last status update timestamp (FieldValue.serverTimestamp)"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "type",
+        "method",
+        "amount",
+        "accountNumber",
+        "accountHolderName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -224,6 +296,10 @@
     "/rooms/{roomId}": {
       "schema": { "$ref": "#/entities/BingoRoom" },
       "description": "Shared multiplayer Bingo game rooms"
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Telebirr, CBE, CBE Birr, M-Pesa, and Bank of Abyssinia deposit and withdrawal requests"
     }
   }
 }

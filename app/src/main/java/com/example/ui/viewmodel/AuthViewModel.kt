@@ -231,13 +231,14 @@ class AuthViewModel(
 
             override fun onVerificationFailed(e: FirebaseException) {
                 Log.e(TAG, "Phone verification failed", e)
-                val friendlyMessage = if (e is FirebaseAuthException &&
-                    (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ||
-                        e.message?.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) == true)
-                ) {
-                    "Phone OTP sign-in is not enabled yet in Firebase Console (Project: gen-lang-client-0401667105 → Authentication → Sign-in method → Phone). Enable Phone there or use Google Sign-In."
-                } else {
-                    e.localizedMessage ?: "Phone verification failed."
+                val msg = e.message.orEmpty()
+                val friendlyMessage = when {
+                    (e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") ||
+                        msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
+                        "Phone OTP sign-in is not enabled yet in Firebase Console (Project: gen-lang-client-0401667105 → Authentication → Sign-in method → Phone). Enable Phone there or use Google Sign-In."
+                    msg.contains("BILLING_NOT_ENABLED", ignoreCase = true) ->
+                        "Real SMS OTP requires upgrading Firebase project gen-lang-client-0401667105 to the Blaze plan, or add +251955005400 under Authentication → Sign-in method → Phone → Phone numbers for testing (free). You can also use Google Sign-In."
+                    else -> e.localizedMessage ?: "Phone verification failed."
                 }
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = friendlyMessage)
