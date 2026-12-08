@@ -8,6 +8,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -66,33 +68,34 @@ fun BlowerAndTubeView(
     totalDrawnCount: Int,
     maxTurns: Int,
     isActive: Boolean,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = DeepRoyalViolet.copy(alpha = 0.88f),
-        tonalElevation = 6.dp
+        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
+        color = Color(0xFF14192D),
+        tonalElevation = 4.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(if (compact) 7.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             BlowerGlobeCanvas(
                 isActive = isActive,
                 modifier = Modifier
-                    .size(78.dp)
+                    .size(if (compact) 52.dp else 78.dp)
                     .testTag("blower_globe")
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -101,11 +104,11 @@ fun BlowerAndTubeView(
                 ) {
                     Text(
                         text = if (visibleTubeBalls.isEmpty()) strings.preparingDraw else strings.latestBalls,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         color = CreamText
                     )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = Color.White.copy(alpha = 0.14f)
                     ) {
                         Text(
@@ -113,7 +116,7 @@ fun BlowerAndTubeView(
                             style = MaterialTheme.typography.labelSmall,
                             color = CreamText,
                             modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                                 .testTag("draw_progress_text")
                         )
                     }
@@ -122,36 +125,38 @@ fun BlowerAndTubeView(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(25.dp))
+                        .height(if (compact) 40.dp else 50.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.2f),
                                     Color.White.copy(alpha = 0.08f),
                                     Color.Black.copy(alpha = 0.25f)
                                 )
                             )
                         )
                         .border(
-                            width = 1.5.dp,
-                            color = Color.White.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(25.dp)
+                            width = 1.2.dp,
+                            color = Color.White.copy(alpha = 0.3f),
+                            shape = RoundedCornerShape(22.dp)
                         )
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (visibleTubeBalls.isEmpty()) {
                         Text(
                             text = strings.waitingFirstBall,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = CreamText.copy(alpha = 0.65f),
-                            modifier = Modifier.padding(start = 8.dp)
+                            modifier = Modifier.padding(start = 6.dp)
                         )
                     } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp, Alignment.Start),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             visibleTubeBalls.forEachIndexed { index, ball ->
@@ -165,7 +170,12 @@ fun BlowerAndTubeView(
                                 ) { _ ->
                                     BingoBallBadge(
                                         ball = ball,
-                                        size = if (isNewest) 40.dp else 34.dp,
+                                        size = when {
+                                            compact && isNewest -> 31.dp
+                                            compact -> 23.dp
+                                            isNewest -> 36.dp
+                                            else -> 28.dp
+                                        },
                                         isHighlighted = isNewest
                                     )
                                 }

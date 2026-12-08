@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -48,8 +49,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -61,7 +64,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.BingoGameType
 import com.example.data.model.RoomStatus
+import com.example.ui.components.DarkSkeletonView
+import com.example.ui.components.GameRulesDialog
+import com.example.ui.components.WinPatternsPreview
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BingoAmber
 import com.example.ui.theme.CreamText
@@ -78,7 +86,9 @@ import kotlinx.coroutines.launch
 fun RoomStagingScreen(
     viewModel: RoomStagingViewModel,
     currentUserId: String,
-    onMatchStarted: (roomCode: String, cardCount: Int) -> Unit,
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onMatchStarted: (roomCode: String, cardCount: Int, gameType: BingoGameType, stakePerCard: Int) -> Unit,
     onLeaveRoom: () -> Unit
 ) {
     val state by viewModel.roomState.collectAsStateWithLifecycle()
@@ -88,6 +98,7 @@ fun RoomStagingScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showRulesDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         viewModel.leaveOrCancelRoom(onLeaveRoom)
@@ -96,8 +107,13 @@ fun RoomStagingScreen(
     val readyRoom = (state as? RoomStagingUiState.Ready)?.room
     LaunchedEffect(readyRoom?.status) {
         val status = readyRoom?.parsedStatus()
-        if (status == RoomStatus.COUNTDOWN || status == RoomStatus.PLAYING) {
-            onMatchStarted(viewModel.roomCode, viewModel.cardCount)
+        if (readyRoom != null && (status == RoomStatus.COUNTDOWN || status == RoomStatus.PLAYING)) {
+            onMatchStarted(
+                viewModel.roomCode,
+                viewModel.cardCount,
+                readyRoom.parsedGameType(),
+                readyRoom.cardPrice.toInt()
+            )
         }
     }
 
@@ -132,6 +148,21 @@ fun RoomStagingScreen(
                         color = CreamText,
                         modifier = Modifier.weight(1f)
                     )
+                    OutlinedButton(
+                        onClick = { showRulesDialog = true },
+                        border = BorderStroke(1.dp, GoldCoin.copy(alpha = 0.65f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = strings.rulesButton,
+                            tint = GoldCoin,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.rulesButton, color = GoldCoin, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         },
@@ -204,9 +235,7 @@ fun RoomStagingScreen(
         ) {
             when (val current = state) {
                 RoomStagingUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GoldCoin)
-                    }
+                    DarkSkeletonView()
                 }
 
                 is RoomStagingUiState.Error -> {
@@ -232,6 +261,7 @@ fun RoomStagingScreen(
 
                 is RoomStagingUiState.Ready -> {
                     val room = current.room
+                    val roomGameType = room.parsedGameType()
                     val roster = room.rosterEntries()
 
                     LazyColumn(
@@ -251,6 +281,19 @@ fun RoomStagingScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = roomGameType.accentColor
+                                    ) {
+                                        Text(
+                                            text = "${strings.gameTypeName(roomGameType)} • ${room.cardPrice} ${strings.etbUnit}/${strings.cardSingular}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
+
                                     Text(
                                         text = strings.shareCodeHint,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -310,7 +353,7 @@ fun RoomStagingScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "${strings.potLabel}: ${room.potAmount} ${strings.coinsUnit}",
+                                                    text = "${strings.potLabel}: ${room.potAmount} ${strings.etbUnit}",
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White,
                                                     modifier = Modifier.testTag("staging_pot_text")
@@ -343,6 +386,10 @@ fun RoomStagingScreen(
                                     }
                                 }
                             }
+                        }
+
+                        item {
+                            WinPatternsPreview(gameType = roomGameType)
                         }
 
                         item {
@@ -405,6 +452,15 @@ fun RoomStagingScreen(
                 }
             }
         }
+    }
+
+    if (showRulesDialog && readyRoom != null) {
+        GameRulesDialog(
+            activeGameType = readyRoom.parsedGameType(),
+            currentLanguage = currentLanguage,
+            onSelectLanguage = onSelectLanguage,
+            onDismiss = { showRulesDialog = false }
+        )
     }
 
     if (actionError != null) {

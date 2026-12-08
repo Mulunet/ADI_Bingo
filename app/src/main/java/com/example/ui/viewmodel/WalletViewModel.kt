@@ -221,9 +221,11 @@ class WalletViewModel(
             }
             return
         }
-        if (amount > profile.balance) {
+        if (amount > profile.withdrawableBalance) {
             _formState.update {
-                it.copy(errorMessage = "Insufficient balance (${profile.balance} available).")
+                it.copy(
+                    errorMessage = "Insufficient withdrawable winnings (${profile.withdrawableBalance} ETB withdrawable)."
+                )
             }
             return
         }

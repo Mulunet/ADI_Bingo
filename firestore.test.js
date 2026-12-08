@@ -72,13 +72,27 @@ test("User profile creation, PII isolation, balance bounds, and ghost field reje
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
 
-  // Valid create with starting balance 50 and wins 0 (no @DocumentId id key)
+  // Valid create with starting balance 50, withdrawableBalance 0, and wins 0
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
       name: "Alice",
       email: "alice@example.com",
       balance: 50,
+      withdrawableBalance: 0,
+      wins: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Reject starting withdrawableBalance != 0
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      name: "Bob",
+      balance: 50,
+      withdrawableBalance: 50,
       wins: 0,
       createdAt: pastDate(5000),
       updatedAt: pastDate(5000),
@@ -91,6 +105,7 @@ test("User profile creation, PII isolation, balance bounds, and ghost field reje
       userId: BOB_UID,
       name: "Bob",
       balance: 9999,
+      withdrawableBalance: 0,
       wins: 0,
       createdAt: pastDate(5000),
       updatedAt: pastDate(5000),
@@ -103,6 +118,7 @@ test("User profile creation, PII isolation, balance bounds, and ghost field reje
       userId: BOB_UID,
       name: "Bob",
       balance: 50,
+      withdrawableBalance: 0,
       wins: 0,
       isAdmin: true,
       createdAt: pastDate(5000),
@@ -116,6 +132,7 @@ test("User profile creation, PII isolation, balance bounds, and ghost field reje
       userId: BOB_UID,
       name: "Bob",
       balance: 50,
+      withdrawableBalance: 0,
       wins: 0,
       createdAt: new Date(Date.now() + 60000),
       updatedAt: new Date(Date.now() + 60000),
@@ -127,18 +144,29 @@ test("User profile creation, PII isolation, balance bounds, and ghost field reje
   await assertFails(bobDb.collection("users").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ name: "Hacked", updatedAt: pastDate() }));
 
-  // Owner valid buy-in spend (spend 6 coins for 3 cards)
+  // Owner valid buy-in spend (spend 10 ETB from bonus balance)
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      balance: 44,
+      balance: 40,
+      withdrawableBalance: 0,
       updatedAt: pastDate(1000),
     })
   );
 
-  // Owner cannot artificially mint 5000 coins on self-update
+  // Owner cannot inflate withdrawableBalance above balance
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      balance: 5000,
+      balance: 30,
+      withdrawableBalance: 50,
+      updatedAt: pastDate(800),
+    })
+  );
+
+  // Owner cannot artificially mint >50000 coins on self-update
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      balance: 100000,
+      withdrawableBalance: 100000,
       wins: 1,
       updatedAt: pastDate(500),
     })
@@ -161,6 +189,7 @@ test("Bootstrapped admin email check enforces email_verified == true and allows 
       name: "Alice",
       email: "alice@example.com",
       balance: 50,
+      withdrawableBalance: 0,
       wins: 0,
       createdAt: pastDate(10000),
       updatedAt: pastDate(10000),
@@ -209,11 +238,27 @@ test("User round history subcollection enforces owner isolation and immutability
     aliceDb.collection("users").doc(ALICE_UID).collection("rounds").doc("round_1").set({
       userId: ALICE_UID,
       mode: "FAST_BINGO",
-      cardCount: 2,
-      cost: 4,
-      prize: 50,
+      gameType: "HALF_HOUSE",
+      cardCount: 10,
+      cost: 100,
+      prize: 100,
       bingosWon: 1,
-      winningPattern: "Horizontal Line",
+      winningPattern: "Half House (12/24)",
+      calledBallsCount: 28,
+      createdAt: pastDate(1000),
+    })
+  );
+
+  // Reject round with cost < 10 ETB minimum
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("rounds").doc("round_cheap").set({
+      userId: ALICE_UID,
+      mode: "FAST_BINGO",
+      gameType: "ONE_LINE",
+      cardCount: 1,
+      cost: 2,
+      prize: 0,
+      bingosWon: 0,
       createdAt: pastDate(1000),
     })
   );
@@ -230,14 +275,15 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const roomCode = "AB12CD";
 
-  // Create public waiting room
-  await assertSucceeds(
-    aliceDb.collection("rooms").doc(roomCode).set({
-      roomCode,
+  // Reject room with cardPrice < 10 ETB
+  await assertFails(
+    aliceDb.collection("rooms").doc("BAD001").set({
+      roomCode: "BAD001",
       hostId: ALICE_UID,
       hostName: "Alice",
       publicRoom: true,
       status: "waiting",
+      gameType: "FULL_HOUSE",
       cardPrice: 2,
       potAmount: 4,
       playerCount: 1,
@@ -250,7 +296,28 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
     })
   );
 
-  // Create private waiting room
+  // Create public waiting room (10 ETB Full House)
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc(roomCode).set({
+      roomCode,
+      hostId: ALICE_UID,
+      hostName: "Alice",
+      publicRoom: true,
+      status: "waiting",
+      gameType: "FULL_HOUSE",
+      cardPrice: 10,
+      potAmount: 20,
+      playerCount: 1,
+      memberUids: [ALICE_UID],
+      memberRoster: [`${ALICE_UID}|Alice|2`],
+      drawSequence: validDrawSequence(),
+      drawnCount: 0,
+      createdAt: pastDate(5000),
+      updatedAt: pastDate(5000),
+    })
+  );
+
+  // Create private waiting room (20 ETB Half House)
   const privateCode = "PRV999";
   await assertSucceeds(
     aliceDb.collection("rooms").doc(privateCode).set({
@@ -259,8 +326,9 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
       hostName: "Alice",
       publicRoom: false,
       status: "waiting",
-      cardPrice: 2,
-      potAmount: 2,
+      gameType: "HALF_HOUSE",
+      cardPrice: 20,
+      potAmount: 20,
       playerCount: 1,
       memberUids: [ALICE_UID],
       memberRoster: [`${ALICE_UID}|Alice|1`],
@@ -280,13 +348,13 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
   // Direct lookup by private roomCode succeeds
   await assertSucceeds(bobDb.collection("rooms").doc(privateCode).get());
 
-  // Bob joins public room
+  // Bob joins public room (3 cards * 10 ETB = +30 ETB -> potAmount = 50)
   await assertSucceeds(
     bobDb.collection("rooms").doc(roomCode).update({
       memberUids: [ALICE_UID, BOB_UID],
       memberRoster: [`${ALICE_UID}|Alice|2`, `${BOB_UID}|Bob|3`],
       playerCount: 2,
-      potAmount: 10,
+      potAmount: 50,
       updatedAt: pastDate(2000),
     })
   );
@@ -321,14 +389,14 @@ test("Multiplayer rooms lifecycle: create, public/private query alignment, join,
     })
   );
 
-  // Bob claims Bingo first -> terminal lock to finished
+  // Bob claims Bingo first on card #487 (1..500 range) -> terminal lock to finished
   await assertSucceeds(
     bobDb.collection("rooms").doc(roomCode).update({
       status: "finished",
       winnerId: BOB_UID,
       winnerName: "Bob",
       winningPattern: "Four Corners",
-      winningCardId: 1,
+      winningCardId: 487,
       updatedAt: pastDate(1000),
     })
   );
@@ -432,6 +500,7 @@ test("Wallet transactions: Telebirr/CBE deposit, withdrawal escrow, query isolat
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       balance: 150,
+      withdrawableBalance: 100,
       updatedAt: pastDate(1200),
     })
   );

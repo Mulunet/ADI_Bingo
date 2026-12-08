@@ -69,7 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.UserProfile
 import com.example.data.model.WalletTransaction
 import com.example.data.model.WalletTxStatus
+import androidx.compose.foundation.background
 import com.example.data.model.WalletTxType
+import com.example.ui.components.DarkSkeletonView
 import com.example.ui.components.LanguageToggleChip
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -87,6 +89,8 @@ import com.example.ui.viewmodel.BackOfficeUiState
 import com.example.ui.viewmodel.BackOfficeViewModel
 import com.example.ui.viewmodel.SortField
 import com.example.ui.viewmodel.WalletFilter
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -165,8 +169,12 @@ fun BackOfficeScreen(
         ) {
             when (val state = uiState) {
                 BackOfficeUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = RoyalPurple)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(DeepRoyalViolet)
+                    ) {
+                        DarkSkeletonView()
                     }
                 }
 
@@ -381,6 +389,7 @@ fun BackOfficeScreen(
                                             InfoLine(strings.phoneLabel, dialog.player.phone)
                                         }
                                         InfoLine(strings.balanceLabel, "${dialog.player.balance} ${strings.coinsUnit}")
+                                        InfoLine(strings.withdrawableLabel, "${dialog.player.withdrawableBalance} ${strings.etbUnit}")
                                         InfoLine(strings.winsLabel, "${dialog.player.wins}")
                                     }
                                 },
@@ -395,8 +404,8 @@ fun BackOfficeScreen(
                             EditPlayerDialog(
                                 player = dialog.player,
                                 onDismiss = viewModel::dismissDialog,
-                                onConfirm = { name, balance, wins ->
-                                    viewModel.updatePlayer(dialog.player.userId, name, balance, wins)
+                                onConfirm = { name, balance, withdrawable, wins ->
+                                    viewModel.updatePlayer(dialog.player.userId, name, balance, withdrawable, wins)
                                 }
                             )
                         }
@@ -497,8 +506,12 @@ private fun AdminWalletTxCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val timeStr = tx.createdAt?.toDate()?.let {
+                        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(it)
+                    }.orEmpty()
+                    val dateSuffix = if (timeStr.isNotBlank()) " • $timeStr" else ""
                     Text(
-                        text = "${tx.accountNumber}${tx.referenceCode?.let { " • Ref: $it" } ?: ""}",
+                        text = "${tx.accountNumber}${tx.referenceCode?.let { " • Ref: $it" } ?: ""}$dateSuffix",
                         style = MaterialTheme.typography.bodySmall,
                         color = DeepRoyalViolet
                     )
@@ -667,7 +680,7 @@ private fun PlayerRecordCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${player.balance}",
+                            text = "${player.balance} (${player.withdrawableBalance} W)",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelLarge,
                             color = DeepRoyalViolet
@@ -738,11 +751,12 @@ private fun InfoLine(label: String, value: String) {
 private fun EditPlayerDialog(
     player: UserProfile,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, balance: String, wins: String) -> Unit
+    onConfirm: (name: String, balance: String, withdrawable: String, wins: String) -> Unit
 ) {
     val strings = LocalAppStrings.current
     var name by remember { mutableStateOf(player.name) }
     var balance by remember { mutableStateOf(player.balance.toString()) }
+    var withdrawable by remember { mutableStateOf(player.withdrawableBalance.toString()) }
     var wins by remember { mutableStateOf(player.wins.toString()) }
 
     AlertDialog(
@@ -771,21 +785,31 @@ private fun EditPlayerDialog(
                             .testTag("dialog_balance_input")
                     )
                     OutlinedTextField(
-                        value = wins,
-                        onValueChange = { wins = it.filter { ch -> ch.isDigit() } },
-                        label = { Text(strings.winsLabel) },
+                        value = withdrawable,
+                        onValueChange = { withdrawable = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(strings.withdrawableLabel) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("dialog_wins_input")
+                            .testTag("dialog_withdrawable_input")
                     )
                 }
+                OutlinedTextField(
+                    value = wins,
+                    onValueChange = { wins = it.filter { ch -> ch.isDigit() } },
+                    label = { Text(strings.winsLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_wins_input")
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name, balance, wins) },
+                onClick = { onConfirm(name, balance, withdrawable, wins) },
                 colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
                 modifier = Modifier.testTag("dialog_confirm_button")
             ) {

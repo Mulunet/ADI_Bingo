@@ -179,16 +179,29 @@ class BackOfficeViewModel(
         _controls.update { it.copy(errorMessage = null) }
     }
 
-    fun updatePlayer(userId: String, name: String, balanceText: String, winsText: String) {
+    fun updatePlayer(
+        userId: String,
+        name: String,
+        balanceText: String,
+        withdrawableText: String,
+        winsText: String
+    ) {
         val balance = balanceText.toLongOrNull()
+        val withdrawable = withdrawableText.toLongOrNull()
         val wins = winsText.toLongOrNull()
-        if (balance == null || wins == null) {
-            _controls.update { it.copy(errorMessage = "Balance and Wins must be valid numbers.") }
+        if (balance == null || withdrawable == null || wins == null) {
+            _controls.update { it.copy(errorMessage = "Balance, Withdrawable, and Wins must be valid numbers.") }
             return
         }
 
         viewModelScope.launch {
-            val result = repository.adminUpdatePlayer(userId, name, balance, wins)
+            val result = repository.adminUpdatePlayer(
+                targetUserId = userId,
+                name = name,
+                balance = balance,
+                wins = wins,
+                withdrawableBalance = withdrawable
+            )
             result.onSuccess {
                 _controls.update { it.copy(dialog = BackOfficeDialogState.None) }
             }.onFailure { err ->

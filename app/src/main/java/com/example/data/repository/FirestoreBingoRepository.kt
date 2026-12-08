@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.data.model.BingoGameType
 import com.example.data.model.BingoRoom
 import com.example.data.model.GameConfig
 import com.example.data.model.GameMode
@@ -81,6 +82,7 @@ class FirestoreBingoRepository(
                 "email" to email,
                 "phone" to phone,
                 "balance" to GameConfig.INITIAL_PLAYER_BALANCE,
+                "withdrawableBalance" to 0L,
                 "wins" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -97,6 +99,7 @@ class FirestoreBingoRepository(
                 email = email,
                 phone = phone,
                 balance = GameConfig.INITIAL_PLAYER_BALANCE,
+                withdrawableBalance = 0L,
                 wins = 0L
             )
             Result.success(created)
@@ -254,23 +257,31 @@ class FirestoreBingoRepository(
         )
     }
 
-    suspend fun deductSoloBuyIn(cardCount: Int): Result<Unit> {
+    suspend fun deductSoloBuyIn(
+        cardCount: Int,
+        stakePerCard: Int = GameConfig.MIN_CARD_PRICE
+    ): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
             val uid = requireUserId()
             require(cardCount in 1..GameConfig.MAX_CARDS) { "Invalid card count: $cardCount" }
-            val cost = (cardCount * GameConfig.CARD_PRICE).toLong()
+            require(stakePerCard in GameConfig.STAKE_TIERS) { "Minimum stake is ${GameConfig.MIN_CARD_PRICE} ETB." }
+            val cost = (cardCount * stakePerCard).toLong()
             val userRef = db.collection("users").document(uid)
             docPath = userRef.path
 
             db.runTransaction { tx ->
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                 check(currentBalance >= cost) { "Insufficient balance" }
+                val newBalance = currentBalance - cost
+                val newWithdrawable = currentWithdrawable.coerceAtMost(newBalance)
                 tx.update(
                     userRef,
                     mapOf(
-                        "balance" to (currentBalance - cost),
+                        "balance" to newBalance,
+                        "withdrawableBalance" to newWithdrawable,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -286,11 +297,14 @@ class FirestoreBingoRepository(
 
     suspend fun recordSoloOutcome(
         mode: GameMode,
+        gameType: BingoGameType,
         cardCount: Int,
         cost: Int,
         prize: Int,
         bingosWon: Int,
-        winningPattern: String?
+        winningPattern: String?,
+        calledBallsCount: Int = 0,
+        roomCode: String? = null
     ): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
@@ -302,15 +316,21 @@ class FirestoreBingoRepository(
             db.runTransaction { tx ->
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                 val currentWins = userSnap.getLong("wins") ?: 0L
-                val safePrize = prize.coerceIn(0, 400).toLong()
-                val safeBingos = bingosWon.coerceIn(0, 8).toLong()
+                val safeCost = cost.coerceIn(GameConfig.MIN_CARD_PRICE, 10_000).toLong()
+                val safePrize = prize.coerceIn(0, 50_000).toLong()
+                val safeBingos = bingosWon.coerceIn(0, GameConfig.MAX_CARDS).toLong()
+                val safeCalled = calledBallsCount.coerceIn(0, GameConfig.TOTAL_BALLS).toLong()
 
                 if (safePrize > 0L || safeBingos > 0L) {
+                    val newBalance = (currentBalance + safePrize).coerceAtMost(1_000_000L)
+                    val newWithdrawable = (currentWithdrawable + safePrize).coerceAtMost(newBalance)
                     tx.update(
                         userRef,
                         mapOf(
-                            "balance" to (currentBalance + safePrize),
+                            "balance" to newBalance,
+                            "withdrawableBalance" to newWithdrawable,
                             "wins" to (currentWins + safeBingos),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -320,11 +340,14 @@ class FirestoreBingoRepository(
                 val roundPayload = mapOf<String, Any?>(
                     "userId" to uid,
                     "mode" to mode.name,
-                    "cardCount" to cardCount.toLong(),
-                    "cost" to cost.toLong(),
+                    "gameType" to gameType.wireValue,
+                    "cardCount" to cardCount.coerceIn(1, GameConfig.MAX_CARDS).toLong(),
+                    "cost" to safeCost,
                     "prize" to safePrize,
                     "bingosWon" to safeBingos,
                     "winningPattern" to winningPattern?.take(60),
+                    "roomCode" to roomCode?.take(12),
+                    "calledBallsCount" to safeCalled,
                     "createdAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 tx.set(roundRef, roundPayload)
@@ -341,13 +364,16 @@ class FirestoreBingoRepository(
     suspend fun createRoom(
         hostName: String,
         cardCount: Int,
-        publicRoom: Boolean
+        publicRoom: Boolean,
+        gameType: BingoGameType = BingoGameType.ONE_LINE,
+        cardPrice: Int = GameConfig.MIN_CARD_PRICE
     ): Result<String> {
         var docPath = "rooms"
         return try {
             val uid = requireUserId()
             require(cardCount in 1..GameConfig.MAX_CARDS) { "Invalid card count" }
-            val cost = (cardCount * GameConfig.CARD_PRICE).toLong()
+            require(cardPrice in GameConfig.STAKE_TIERS) { "Minimum stake is ${GameConfig.MIN_CARD_PRICE} ETB." }
+            val cost = (cardCount * cardPrice).toLong()
             val safeHostName = hostName.trim().ifBlank { "Host" }.take(50)
 
             var createdCode = ""
@@ -364,12 +390,16 @@ class FirestoreBingoRepository(
                     }
                     val userSnap = tx.get(userRef)
                     val currentBalance = userSnap.getLong("balance") ?: 0L
+                    val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                     check(currentBalance >= cost) { "Insufficient balance" }
+                    val newBalance = currentBalance - cost
+                    val newWithdrawable = currentWithdrawable.coerceAtMost(newBalance)
 
                     tx.update(
                         userRef,
                         mapOf(
-                            "balance" to (currentBalance - cost),
+                            "balance" to newBalance,
+                            "withdrawableBalance" to newWithdrawable,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
@@ -381,7 +411,8 @@ class FirestoreBingoRepository(
                         "hostName" to safeHostName,
                         "publicRoom" to publicRoom,
                         "status" to RoomStatus.WAITING.wireValue,
-                        "cardPrice" to GameConfig.CARD_PRICE.toLong(),
+                        "gameType" to gameType.wireValue,
+                        "cardPrice" to cardPrice.toLong(),
                         "potAmount" to cost,
                         "playerCount" to 1L,
                         "memberUids" to listOf(uid),
@@ -423,7 +454,6 @@ class FirestoreBingoRepository(
             require(ROOM_CODE_REGEX.matches(cleanCode)) { "Room code must be 6 letters/numbers." }
             require(cardCount in 1..GameConfig.MAX_CARDS) { "Invalid card count" }
 
-            val cost = (cardCount * GameConfig.CARD_PRICE).toLong()
             val safeName = displayName.trim().ifBlank { "Player" }.take(50)
             val roomRef = db.collection("rooms").document(cleanCode)
             val userRef = db.collection("users").document(uid)
@@ -449,14 +479,21 @@ class FirestoreBingoRepository(
                     "This room is full (max ${GameConfig.MAX_ROOM_PLAYERS} players)."
                 }
 
+                val roomStake = room.cardPrice.coerceAtLeast(GameConfig.MIN_CARD_PRICE.toLong())
+                val cost = cardCount.toLong() * roomStake
+
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                 check(currentBalance >= cost) { "Insufficient balance" }
+                val newBalance = currentBalance - cost
+                val newWithdrawable = currentWithdrawable.coerceAtMost(newBalance)
 
                 tx.update(
                     userRef,
                     mapOf(
-                        "balance" to (currentBalance - cost),
+                        "balance" to newBalance,
+                        "withdrawableBalance" to newWithdrawable,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -550,7 +587,8 @@ class FirestoreBingoRepository(
         roomCode: String,
         cardId: Int,
         winningPattern: String,
-        localCardCount: Int
+        localCardCount: Int,
+        calledBallsCount: Int = 0
     ): Result<Long> {
         val docPath = "rooms/$roomCode"
         return try {
@@ -560,7 +598,9 @@ class FirestoreBingoRepository(
             val roundRef = userRef.collection("rounds").document()
             val safeName = winnerName.trim().ifBlank { "Player" }.take(50)
             val safePattern = winningPattern.trim().ifBlank { "Bingo" }.take(60)
-            val safeCardId = cardId.coerceIn(1, GameConfig.MAX_CARDS).toLong()
+            val safeCardId = cardId.coerceIn(1, GameConfig.MAX_PICKER_CARD_NUMBER).toLong()
+            val safeCount = localCardCount.coerceIn(1, GameConfig.MAX_CARDS)
+            val safeCalled = calledBallsCount.coerceIn(0, GameConfig.TOTAL_BALLS).toLong()
 
             val wonPot = db.runTransaction { tx ->
                 val roomSnap = tx.get(roomRef)
@@ -576,8 +616,13 @@ class FirestoreBingoRepository(
 
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                 val currentWins = userSnap.getLong("wins") ?: 0L
-                val pot = room.potAmount.coerceIn(0L, 400L)
+                val pot = room.potAmount.coerceIn(0L, 50_000L)
+                val newBalance = (currentBalance + pot).coerceAtMost(1_000_000L)
+                val newWithdrawable = (currentWithdrawable + pot).coerceAtMost(newBalance)
+                val roundCost = (safeCount * room.cardPrice.coerceAtLeast(GameConfig.MIN_CARD_PRICE.toLong()))
+                    .coerceIn(GameConfig.MIN_CARD_PRICE.toLong(), 10_000L)
 
                 tx.update(
                     roomRef,
@@ -594,7 +639,8 @@ class FirestoreBingoRepository(
                 tx.update(
                     userRef,
                     mapOf(
-                        "balance" to (currentBalance + pot),
+                        "balance" to newBalance,
+                        "withdrawableBalance" to newWithdrawable,
                         "wins" to (currentWins + 1L),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -603,12 +649,14 @@ class FirestoreBingoRepository(
                 val roundPayload = mapOf<String, Any?>(
                     "userId" to uid,
                     "mode" to GameMode.MULTIPLAYER.name,
-                    "cardCount" to localCardCount.coerceIn(1, 8).toLong(),
-                    "cost" to (localCardCount * GameConfig.CARD_PRICE).toLong(),
+                    "gameType" to room.parsedGameType().wireValue,
+                    "cardCount" to safeCount.toLong(),
+                    "cost" to roundCost,
                     "prize" to pot,
                     "bingosWon" to 1L,
                     "winningPattern" to safePattern,
                     "roomCode" to roomCode,
+                    "calledBallsCount" to safeCalled,
                     "createdAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 tx.set(roundRef, roundPayload)
@@ -624,20 +672,32 @@ class FirestoreBingoRepository(
         }
     }
 
-    suspend fun recordMultiplayerLoss(roomCode: String, cardCount: Int): Result<Unit> {
+    suspend fun recordMultiplayerLoss(
+        roomCode: String,
+        gameType: BingoGameType,
+        cardCount: Int,
+        cardPrice: Long = GameConfig.MIN_CARD_PRICE.toLong(),
+        calledBallsCount: Int = 0
+    ): Result<Unit> {
         var docPath = "users/unauthenticated/rounds"
         return try {
             val uid = requireUserId()
             val roundRef = db.collection("users").document(uid).collection("rounds").document()
             docPath = roundRef.path
+            val safeCount = cardCount.coerceIn(1, GameConfig.MAX_CARDS)
+            val safeCost = (safeCount * cardPrice.coerceAtLeast(GameConfig.MIN_CARD_PRICE.toLong()))
+                .coerceIn(GameConfig.MIN_CARD_PRICE.toLong(), 10_000L)
+            val safeCalled = calledBallsCount.coerceIn(0, GameConfig.TOTAL_BALLS).toLong()
             val payload = mapOf<String, Any?>(
                 "userId" to uid,
                 "mode" to GameMode.MULTIPLAYER.name,
-                "cardCount" to cardCount.coerceIn(1, 8).toLong(),
-                "cost" to (cardCount * GameConfig.CARD_PRICE).toLong(),
+                "gameType" to gameType.wireValue,
+                "cardCount" to safeCount.toLong(),
+                "cost" to safeCost,
                 "prize" to 0L,
                 "bingosWon" to 0L,
                 "roomCode" to roomCode,
+                "calledBallsCount" to safeCalled,
                 "createdAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             roundRef.set(payload).await()
@@ -699,7 +759,8 @@ class FirestoreBingoRepository(
         targetUserId: String,
         name: String,
         balance: Long,
-        wins: Long
+        wins: Long,
+        withdrawableBalance: Long? = null
     ): Result<Unit> {
         val docPath = "users/$targetUserId"
         return try {
@@ -708,14 +769,16 @@ class FirestoreBingoRepository(
             val safeName = name.trim().ifBlank { "Player" }.take(50)
             val safeBalance = balance.coerceIn(0L, 1_000_000L)
             val safeWins = wins.coerceIn(0L, 100_000L)
-            db.collection("users").document(targetUserId).update(
-                mapOf(
-                    "name" to safeName,
-                    "balance" to safeBalance,
-                    "wins" to safeWins,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "name" to safeName,
+                "balance" to safeBalance,
+                "wins" to safeWins,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (withdrawableBalance != null) {
+                updates["withdrawableBalance"] = withdrawableBalance.coerceIn(0L, safeBalance)
+            }
+            db.collection("users").document(targetUserId).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -846,12 +909,16 @@ class FirestoreBingoRepository(
             db.runTransaction { tx ->
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
-                check(currentBalance >= amount) { "Insufficient balance for withdrawal." }
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
+                check(currentWithdrawable >= amount && currentBalance >= amount) {
+                    "Insufficient withdrawable balance."
+                }
 
                 tx.update(
                     userRef,
                     mapOf(
                         "balance" to (currentBalance - amount),
+                        "withdrawableBalance" to (currentWithdrawable - amount),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -931,6 +998,7 @@ class FirestoreBingoRepository(
                 }
                 val userSnap = tx.get(userRef)
                 val currentBalance = userSnap.getLong("balance") ?: 0L
+                val currentWithdrawable = (userSnap.getLong("withdrawableBalance") ?: 0L).coerceIn(0L, currentBalance)
                 val txType = WalletTxType.fromString(txSnap.getString("type") ?: txModel.type)
                 val txAmount = txSnap.getLong("amount") ?: txModel.amount
 
@@ -940,10 +1008,12 @@ class FirestoreBingoRepository(
 
                 if (shouldCreditUser) {
                     val newBalance = (currentBalance + txAmount).coerceAtMost(1_000_000L)
+                    val newWithdrawable = (currentWithdrawable + txAmount).coerceAtMost(newBalance)
                     tx.update(
                         userRef,
                         mapOf(
                             "balance" to newBalance,
+                            "withdrawableBalance" to newWithdrawable,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )

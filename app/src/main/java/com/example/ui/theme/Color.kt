@@ -15,12 +15,12 @@ val WarmWheat = Color(0xFFF5DEB2)
 val GoldCoin = Color(0xFFFFC107)
 val DeepGold = Color(0xFFD98200)
 
-// Classic American B-I-N-G-O Column Colors
-val ColBColor = Color(0xFF008ED6)
-val ColIColor = Color(0xFF83D100)
-val ColNColor = Color(0xFFE17000)
-val ColGColor = Color(0xFFA71906)
-val ColOColor = Color(0xFF642E88)
+// B-I-N-G-O Column Colors (matching 10:20 Bingo board & ball badges)
+val ColBColor = Color(0xFF17A553)
+val ColIColor = Color(0xFF009EB8)
+val ColNColor = Color(0xFF4C5AF0)
+val ColGColor = Color(0xFFE02472)
+val ColOColor = Color(0xFFEC5D0B)
 
 // Card & Daub States
 val DaubMarkedAmber = Color(0xFFE17000)

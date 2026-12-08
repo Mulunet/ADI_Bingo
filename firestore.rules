@@ -54,20 +54,30 @@ service cloud.firestore {
              (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
              (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 30)) &&
              data.balance is int && data.balance >= 0 && data.balance <= 1000000 &&
+             (!('withdrawableBalance' in data) || (data.withdrawableBalance is int && data.withdrawableBalance >= 0 && data.withdrawableBalance <= data.balance)) &&
              data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidGameType(gt) {
+      return gt is string && gt in [
+        'ONE_LINE', 'TWO_LINES', 'HALF_HOUSE', 'FULL_HOUSE',
+        'BIG_O_BORDER', 'BIG_LETTER', 'CROSS_AND_X'
+      ];
+    }
+
     function isValidRoundRecord(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.mode is string && data.mode in ['MULTIPLAYER', 'FAST_BINGO', 'CLASSIC_SOLO'] &&
-             data.cardCount is int && data.cardCount >= 1 && data.cardCount <= 8 &&
-             data.cost is int && data.cost >= 2 && data.cost <= 16 &&
-             data.prize is int && data.prize >= 0 && data.prize <= 10000 &&
-             data.bingosWon is int && data.bingosWon >= 0 && data.bingosWon <= 8 &&
+             (!('gameType' in data) || data.gameType == null || isValidGameType(data.gameType)) &&
+             data.cardCount is int && data.cardCount >= 1 && data.cardCount <= 10 &&
+             data.cost is int && data.cost >= 10 && data.cost <= 10000 &&
+             data.prize is int && data.prize >= 0 && data.prize <= 50000 &&
+             data.bingosWon is int && data.bingosWon >= 0 && data.bingosWon <= 10 &&
              (!('winningPattern' in data) || data.winningPattern == null || (data.winningPattern is string && data.winningPattern.size() <= 60)) &&
              (!('roomCode' in data) || data.roomCode == null || (data.roomCode is string && data.roomCode.size() <= 12)) &&
+             (!('calledBallsCount' in data) || (data.calledBallsCount is int && data.calledBallsCount >= 0 && data.calledBallsCount <= 75)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -77,8 +87,9 @@ service cloud.firestore {
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 50 &&
              data.publicRoom is bool &&
              data.status is string && data.status in ['waiting', 'countdown', 'playing', 'finished'] &&
-             data.cardPrice is int && data.cardPrice == 2 &&
-             data.potAmount is int && data.potAmount >= 2 && data.potAmount <= 10000 &&
+             (!('gameType' in data) || data.gameType == null || isValidGameType(data.gameType)) &&
+             data.cardPrice is int && data.cardPrice in [10, 20, 50, 100] &&
+             data.potAmount is int && data.potAmount >= 10 && data.potAmount <= 50000 &&
              data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 16 &&
              data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 16 && data.memberUids[0] is string &&
              data.memberRoster is list && data.memberRoster.size() >= 1 && data.memberRoster.size() <= 16 && data.memberRoster[0] is string &&
@@ -87,7 +98,7 @@ service cloud.firestore {
              (!('winnerId' in data) || data.winnerId == null || (data.winnerId is string && data.winnerId.size() >= 1 && data.winnerId.size() <= 128)) &&
              (!('winnerName' in data) || data.winnerName == null || (data.winnerName is string && data.winnerName.size() <= 50)) &&
              (!('winningPattern' in data) || data.winningPattern == null || (data.winningPattern is string && data.winningPattern.size() <= 60)) &&
-             (!('winningCardId' in data) || data.winningCardId == null || (data.winningCardId is int && data.winningCardId >= 1 && data.winningCardId <= 8)) &&
+             (!('winningCardId' in data) || data.winningCardId == null || (data.winningCardId is int && data.winningCardId >= 1 && data.winningCardId <= 500)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -135,9 +146,10 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().balance == 50 &&
+                       incoming().withdrawableBalance == 0 &&
                        incoming().wins == 0 &&
-                       incoming().keys().hasAll(['userId', 'name', 'balance', 'wins', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'balance', 'wins', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'name', 'balance', 'withdrawableBalance', 'wins', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'balance', 'withdrawableBalance', 'wins', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) &&
@@ -146,7 +158,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt && (
                          // Action: Admin adjustment (Back Office)
                          (isAdmin() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'balance', 'wins', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'balance', 'withdrawableBalance', 'wins', 'updatedAt'])) ||
                          // Action: Owner display name update
                          (isOwner(userId) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])) ||
@@ -155,14 +167,16 @@ service cloud.firestore {
                           incoming().balance < existing().balance &&
                           incoming().balance >= 0 &&
                           (existing().balance - incoming().balance) <= 10000 &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])) ||
+                          (!('withdrawableBalance' in existing()) || !('withdrawableBalance' in incoming()) || incoming().withdrawableBalance <= existing().withdrawableBalance) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'withdrawableBalance', 'updatedAt'])) ||
                          // Action: Owner prize payout / wins increment
                          (isOwner(userId) &&
                           incoming().wins >= existing().wins &&
-                          (incoming().wins - existing().wins) <= 8 &&
+                          (incoming().wins - existing().wins) <= 10 &&
                           incoming().balance >= existing().balance &&
-                          (incoming().balance - existing().balance) <= 400 &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'wins', 'updatedAt']))
+                          (incoming().balance - existing().balance) <= 50000 &&
+                          (!('withdrawableBalance' in existing()) || !('withdrawableBalance' in incoming()) || incoming().withdrawableBalance >= existing().withdrawableBalance) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'withdrawableBalance', 'wins', 'updatedAt']))
                        );
 
       allow delete: if isAdmin() && isValidId(userId);
@@ -176,7 +190,7 @@ service cloud.firestore {
                          isOwner(userId) &&
                          exists(/databases/$(database)/documents/users/$(userId)) &&
                          incoming().keys().hasAll(['userId', 'mode', 'cardCount', 'cost', 'prize', 'bingosWon', 'createdAt']) &&
-                         incoming().keys().hasOnly(['userId', 'mode', 'cardCount', 'cost', 'prize', 'bingosWon', 'winningPattern', 'roomCode', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mode', 'gameType', 'cardCount', 'cost', 'prize', 'bingosWon', 'winningPattern', 'roomCode', 'calledBallsCount', 'createdAt']) &&
                          isValidRoundRecord(incoming(), userId);
 
         allow update: if false;
@@ -206,7 +220,7 @@ service cloud.firestore {
                        incoming().playerCount == 1 &&
                        incoming().status == 'waiting' &&
                        incoming().drawnCount == 0 &&
-                       incoming().potAmount <= 16 &&
+                       incoming().potAmount <= (incoming().cardPrice * 10) &&
                        !('winnerId' in incoming()) &&
                        !('winnerName' in incoming()) &&
                        !('winningPattern' in incoming()) &&
@@ -217,7 +231,7 @@ service cloud.firestore {
                          'memberRoster', 'drawSequence', 'drawnCount', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'roomCode', 'hostId', 'hostName', 'publicRoom', 'status',
+                         'roomCode', 'hostId', 'hostName', 'publicRoom', 'status', 'gameType',
                          'cardPrice', 'potAmount', 'playerCount', 'memberUids',
                          'memberRoster', 'drawSequence', 'drawnCount',
                          'winnerId', 'winnerName', 'winningPattern', 'winningCardId',
@@ -228,6 +242,7 @@ service cloud.firestore {
                        isValidRoom(incoming()) &&
                        incoming().roomCode == existing().roomCode &&
                        incoming().hostId == existing().hostId &&
+                       (!('gameType' in existing()) || incoming().gameType == existing().gameType) &&
                        incoming().cardPrice == existing().cardPrice &&
                        incoming().drawSequence == existing().drawSequence &&
                        incoming().createdAt == existing().createdAt && (
@@ -243,7 +258,7 @@ service cloud.firestore {
                               incoming().memberRoster.size() == existing().memberRoster.size() + 1 &&
                               incoming().playerCount == existing().playerCount + 1 &&
                               incoming().potAmount > existing().potAmount &&
-                              (incoming().potAmount - existing().potAmount) <= 16 &&
+                              (incoming().potAmount - existing().potAmount) <= (existing().cardPrice * 10) &&
                               incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberRoster', 'playerCount', 'potAmount', 'updatedAt'])) ||
                              // Action: Host starts countdown or playing phase
                              (request.auth.uid == existing().hostId &&

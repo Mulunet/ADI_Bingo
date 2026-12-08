@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,28 +24,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.BingoColumn
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.DeepRoyalViolet
+import com.example.ui.theme.CreamText
 import com.example.ui.theme.RobotoSlabFontFamily
-import com.example.ui.theme.RoyalPurple
 
 @Composable
 fun CallSheetDialog(
     drawnNumbers: Set<Int>,
+    lastCalledNumber: Int? = null,
+    maxTurns: Int = 75,
     onDismiss: () -> Unit
 ) {
     val strings = LocalAppStrings.current
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFF13182B),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             tonalElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -53,16 +59,35 @@ fun CallSheetDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(14.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = strings.callSheetTitle,
-                    fontFamily = RobotoSlabFontFamily,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DeepRoyalViolet
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.callSheetTitle,
+                        fontFamily = RobotoSlabFontFamily,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CreamText
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFF9BA4C2), fontSize = 11.sp)) {
+                                append("${strings.drawnLabel} ")
+                            }
+                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)) {
+                                append("${drawnNumbers.size}")
+                            }
+                            withStyle(SpanStyle(color = Color(0xFF9BA4C2), fontSize = 11.sp)) {
+                                append("/$maxTurns")
+                            }
+                        }
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -92,26 +117,31 @@ fun CallSheetDialog(
 
                             for (num in col.min..col.max) {
                                 val isDrawn = num in drawnNumbers
+                                val isLast = num == lastCalledNumber
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(22.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(
-                                            if (isDrawn) col.color else Color(0xFFF3EFF9)
+                                            if (isDrawn) col.color else Color(0xFF22283E)
                                         )
                                         .border(
-                                            width = 0.5.dp,
-                                            color = if (isDrawn) col.color else Color(0xFFD6CEE6),
-                                            shape = RoundedCornerShape(4.dp)
+                                            width = if (isLast) 1.8.dp else 0.5.dp,
+                                            color = when {
+                                                isLast -> Color.White
+                                                isDrawn -> col.color
+                                                else -> Color.White.copy(alpha = 0.08f)
+                                            },
+                                            shape = RoundedCornerShape(5.dp)
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = num.toString(),
                                         fontSize = 11.sp,
-                                        fontWeight = if (isDrawn) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isDrawn) Color.White else DeepRoyalViolet.copy(alpha = 0.65f),
+                                        fontWeight = if (isDrawn) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isDrawn) Color.White else Color(0xFFA2ACC8),
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -122,15 +152,17 @@ fun CallSheetDialog(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF293253)),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(44.dp)
                         .testTag("call_sheet_close_button")
                 ) {
-                    Text(strings.close, color = Color.White)
+                    Text(strings.close, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
+

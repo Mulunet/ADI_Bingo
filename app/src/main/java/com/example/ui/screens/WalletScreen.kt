@@ -77,6 +77,7 @@ import com.example.data.model.PaymentMethod
 import com.example.data.model.WalletTransaction
 import com.example.data.model.WalletTxStatus
 import com.example.data.model.WalletTxType
+import com.example.ui.components.DarkSkeletonView
 import com.example.ui.components.LanguageToggleChip
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -91,6 +92,8 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.VibrantPurple
 import com.example.ui.viewmodel.WalletDataState
 import com.example.ui.viewmodel.WalletViewModel
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,9 +149,11 @@ fun WalletScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${strings.availableBalanceNote}: ${profile?.balance ?: 0} ${strings.coinsUnit}",
+                                text = "${strings.totalLabel}: ${profile?.balance ?: 0} • ${strings.withdrawableLabel}: ${profile?.withdrawableBalance ?: 0} ${strings.etbUnit}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = GoldCoin
+                                color = GoldCoin,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -175,9 +180,7 @@ fun WalletScreen(
         ) {
             when (val state = dataState) {
                 WalletDataState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GoldCoin)
-                    }
+                    DarkSkeletonView()
                 }
 
                 is WalletDataState.Error -> {
@@ -474,11 +477,33 @@ fun WalletScreen(
                                             }
                                         }
                                     } else {
-                                        Text(
-                                            text = strings.withdrawEscrowNote,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = RoyalPurple.copy(alpha = 0.08f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${strings.withdrawableLabel}: ${state.profile?.withdrawableBalance ?: 0L} ${strings.etbUnit}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = RoyalPurple
+                                                )
+                                                Text(
+                                                    text = strings.withdrawableHelperText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = strings.withdrawEscrowNote,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
 
                                         Button(
                                             onClick = { viewModel.submitWithdraw(strings.withdrawSubmittedMsg) },
@@ -636,11 +661,16 @@ private fun WalletTransactionRow(tx: WalletTransaction) {
                         style = MaterialTheme.typography.labelLarge,
                         color = CreamText
                     )
+                    val timeStr = tx.createdAt?.toDate()?.let {
+                        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(it)
+                    }.orEmpty()
+                    val refSuffix = tx.referenceCode?.let { " • Ref: $it" } ?: ""
+                    val dateSuffix = if (timeStr.isNotBlank()) " • $timeStr" else ""
                     Text(
-                        text = tx.accountNumber + (tx.referenceCode?.let { " • Ref: $it" } ?: ""),
+                        text = "${tx.accountNumber}$refSuffix$dateSuffix",
                         style = MaterialTheme.typography.bodySmall,
                         color = CreamText.copy(alpha = 0.78f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!tx.adminNote.isNullOrBlank()) {

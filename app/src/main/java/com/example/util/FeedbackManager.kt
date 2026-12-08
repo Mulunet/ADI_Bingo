@@ -7,12 +7,14 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.example.data.local.AppPreferences
+import java.util.Locale
 
 /**
- * Provides synthesized sound effects (via ToneGenerator) and tactile haptic feedback
- * without needing external audio asset files, gated by AppPreferences toggles.
+ * Provides synthesized sound effects (via ToneGenerator), Android TextToSpeech ball caller audio,
+ * and tactile haptic feedback without needing external audio asset files, gated by AppPreferences toggles.
  */
 class FeedbackManager(
     context: Context,
@@ -25,6 +27,30 @@ class FeedbackManager(
             ToneGenerator(AudioManager.STREAM_MUSIC, 65)
         } catch (e: Exception) {
             Log.w(TAG, "ToneGenerator unavailable", e)
+            null
+        }
+    }
+
+    @Volatile
+    private var ttsReady: Boolean = false
+
+    private val ttsLazy: Lazy<TextToSpeech?> = lazy {
+        try {
+            var instance: TextToSpeech? = null
+            instance = TextToSpeech(appContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    try {
+                        instance?.language = Locale.US
+                        instance?.setSpeechRate(1.06f)
+                        ttsReady = true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "TTS configuration failed", e)
+                    }
+                }
+            }
+            instance
+        } catch (e: Exception) {
+            Log.w(TAG, "TextToSpeech unavailable", e)
             null
         }
     }
@@ -53,6 +79,46 @@ class FeedbackManager(
         playTone(ToneGenerator.TONE_PROP_ACK, 85)
     }
 
+    fun speakBall(columnLetter: String, number: Int) {
+        if (!preferences.soundEnabled.value) return
+        val engine = try {
+            ttsLazy.value
+        } catch (e: Exception) {
+            null
+        } ?: return
+        if (!ttsReady) return
+        try {
+            engine.speak(
+                "$columnLetter $number",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "ball_${columnLetter}_$number"
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to speak ball $columnLetter $number", e)
+        }
+    }
+
+    fun speakBingo() {
+        if (!preferences.soundEnabled.value) return
+        val engine = try {
+            ttsLazy.value
+        } catch (e: Exception) {
+            null
+        } ?: return
+        if (!ttsReady) return
+        try {
+            engine.speak(
+                "Bingo!",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "bingo_winner"
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to speak Bingo!", e)
+        }
+    }
+
     fun playValidDaub() {
         playTone(ToneGenerator.TONE_PROP_BEEP2, 110)
         vibrate(32L, 120)
@@ -66,6 +132,7 @@ class FeedbackManager(
     fun playBingoFanfare() {
         playTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 360)
         vibrate(160L, 220)
+        speakBingo()
     }
 
     private fun playTone(toneType: Int, durationMs: Int) {
@@ -96,6 +163,13 @@ class FeedbackManager(
         try {
             if (toneGeneratorLazy.isInitialized()) {
                 toneGeneratorLazy.value?.release()
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            if (ttsLazy.isInitialized()) {
+                ttsLazy.value?.stop()
+                ttsLazy.value?.shutdown()
             }
         } catch (_: Exception) {
         }

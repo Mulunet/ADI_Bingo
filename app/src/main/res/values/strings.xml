@@ -8,7 +8,7 @@
     <string name="balance_label">Balance</string>
     <string name="wins_label">Wins</string>
     <string name="marketplace_title">Choose Your Bingo Cards</string>
-    <string name="card_price_note">2 coins per card • Play solo, turbo, or multiplayer</string>
+    <string name="card_price_note">Minimum 10 ETB per game • Play solo, turbo, or multiplayer</string>
     <string name="not_enough_balance_title">Insufficient Balance</string>
     <string name="not_enough_balance_msg">Not enough coins for this entry. Choose fewer cards or earn wins in another round.</string>
     <string name="back_office_title">Addi Bingo Back Office</string>

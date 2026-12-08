@@ -44,7 +44,11 @@
         },
         "balance": {
           "type": "integer",
-          "description": "Current coin balance (starts at 50 on account creation)"
+          "description": "Total playable coin balance (starts at 50 on account creation)"
+        },
+        "withdrawableBalance": {
+          "type": "integer",
+          "description": "Cash-out eligible ETB balance from approved deposits and game winnings (starts at 0)"
         },
         "wins": {
           "type": "integer",
@@ -61,7 +65,7 @@
           "description": "Last update timestamp (FieldValue.serverTimestamp)"
         }
       },
-      "required": ["userId", "name", "balance", "wins", "createdAt", "updatedAt"]
+      "required": ["userId", "name", "balance", "withdrawableBalance", "wins", "createdAt", "updatedAt"]
     },
     "RoundRecord": {
       "title": "RoundRecord",
@@ -77,13 +81,18 @@
           "enum": ["MULTIPLAYER", "FAST_BINGO", "CLASSIC_SOLO"],
           "description": "Game mode played"
         },
+        "gameType": {
+          "type": "string",
+          "enum": ["ONE_LINE", "TWO_LINES", "HALF_HOUSE", "FULL_HOUSE", "BIG_O_BORDER", "BIG_LETTER", "CROSS_AND_X"],
+          "description": "Winning pattern game type (e.g. Full House, Half House, 2 Lines)"
+        },
         "cardCount": {
           "type": "integer",
-          "description": "Number of 5x5 cards purchased (1..8)"
+          "description": "Number of 5x5 cards purchased (1..10)"
         },
         "cost": {
           "type": "integer",
-          "description": "Total coins spent to enter the round"
+          "description": "Total ETB/coins spent to enter the round (minimum 10 ETB)"
         },
         "prize": {
           "type": "integer",
@@ -99,7 +108,11 @@
         },
         "roomCode": {
           "type": "string",
-          "description": "6-character multiplayer room code if mode is MULTIPLAYER"
+          "description": "6-character multiplayer room code or Fast Bingo cycle ID"
+        },
+        "calledBallsCount": {
+          "type": "integer",
+          "description": "Total balls drawn in the round (0..75)"
         },
         "createdAt": {
           "type": "string",
@@ -135,13 +148,18 @@
           "enum": ["waiting", "countdown", "playing", "finished"],
           "description": "Current multiplayer lifecycle status"
         },
+        "gameType": {
+          "type": "string",
+          "enum": ["ONE_LINE", "TWO_LINES", "HALF_HOUSE", "FULL_HOUSE", "BIG_O_BORDER", "BIG_LETTER", "CROSS_AND_X"],
+          "description": "Winning pattern game type for the room"
+        },
         "cardPrice": {
           "type": "integer",
-          "description": "Coin cost per card (2)"
+          "description": "ETB/coin cost per card (10, 20, 50, or 100 — minimum 10 ETB)"
         },
         "potAmount": {
           "type": "integer",
-          "description": "Shared coin pot accumulated from all players' card buy-ins"
+          "description": "Shared ETB/coin pot accumulated from all players' card buy-ins"
         },
         "playerCount": {
           "type": "integer",
@@ -177,7 +195,7 @@
         },
         "winningCardId": {
           "type": "integer",
-          "description": "Winning card index (1..8)"
+          "description": "Winning card number (1..500)"
         },
         "createdAt": {
           "type": "string",

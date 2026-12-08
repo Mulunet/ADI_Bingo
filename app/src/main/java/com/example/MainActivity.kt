@@ -17,6 +17,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.data.model.BingoGameType
+import com.example.data.model.GameConfig
 import com.example.data.model.GameMode
 import com.example.data.model.WalletTxType
 import com.example.data.repository.FirestoreBingoRepository
@@ -148,8 +150,16 @@ private fun AuthenticatedAppNavHost(
                 onOpenWallet = { txType ->
                     navController.navigate(WalletRoute(initialTab = txType.name))
                 },
-                onStartSoloGame = { mode, cardCount ->
-                    navController.navigate(GameRoute(modeName = mode.name, cardCount = cardCount))
+                onStartSoloGame = { mode, gameType, stakePerCard, cardCount, pickedCardIdsCsv ->
+                    navController.navigate(
+                        GameRoute(
+                            modeName = mode.name,
+                            gameTypeName = gameType.wireValue,
+                            stakePerCard = stakePerCard,
+                            cardCount = cardCount,
+                            pickedCardIdsCsv = pickedCardIdsCsv
+                        )
+                    )
                 },
                 onEnterRoomStaging = { roomCode, cardCount ->
                     navController.navigate(RoomStagingRoute(roomCode = roomCode, cardCount = cardCount))
@@ -209,10 +219,14 @@ private fun AuthenticatedAppNavHost(
             RoomStagingScreen(
                 viewModel = stagingVm,
                 currentUserId = currentUserId,
-                onMatchStarted = { code, cards ->
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage,
+                onMatchStarted = { code, cards, gameType, stakePerCard ->
                     navController.navigate(
                         GameRoute(
                             modeName = GameMode.MULTIPLAYER.name,
+                            gameTypeName = gameType.wireValue,
+                            stakePerCard = stakePerCard,
                             cardCount = cards,
                             roomCode = code
                         )
@@ -229,8 +243,14 @@ private fun AuthenticatedAppNavHost(
         composable<GameRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<GameRoute>()
             val mode = GameMode.fromString(route.modeName)
+            val gameType = BingoGameType.fromWireValue(route.gameTypeName)
+            val stakePerCard = route.stakePerCard.coerceAtLeast(GameConfig.MIN_CARD_PRICE)
+            val pickedIds = route.pickedCardIdsCsv
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .distinct()
             val gameVm: GameViewModel = viewModel(
-                key = "${currentUserId}_game_${route.modeName}_${route.roomCode}",
+                key = "${currentUserId}_game_${route.modeName}_${route.gameTypeName}_${stakePerCard}_${route.roomCode}_${route.pickedCardIdsCsv}",
                 factory = viewModelFactory {
                     initializer {
                         val app = checkNotNull(this[APPLICATION_KEY]) as BingoApplication
@@ -242,14 +262,22 @@ private fun AuthenticatedAppNavHost(
                             feedbackManager = app.feedbackManager,
                             currentUserId = currentUserId,
                             mode = mode,
+                            gameType = gameType,
+                            stakePerCard = stakePerCard,
                             cardCount = route.cardCount,
-                            roomCode = route.roomCode
+                            roomCode = route.roomCode,
+                            pickedCardIds = pickedIds
                         )
                     }
                 }
             )
             GameScreen(
                 viewModel = gameVm,
+                currentLanguage = currentLanguage,
+                onSelectLanguage = onSelectLanguage,
+                onOpenWallet = { txType ->
+                    navController.navigate(WalletRoute(initialTab = txType.name))
+                },
                 onReturnToLobby = {
                     navController.popBackStack<LobbyRoute>(inclusive = false)
                 }

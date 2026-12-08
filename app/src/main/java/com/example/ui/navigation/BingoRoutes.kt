@@ -1,5 +1,7 @@
 package com.example.ui.navigation
 
+import com.example.data.model.BingoGameType
+import com.example.data.model.GameConfig
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,8 +21,11 @@ data class RoomStagingRoute(
 @Serializable
 data class GameRoute(
     val modeName: String,
+    val gameTypeName: String = BingoGameType.ONE_LINE.wireValue,
+    val stakePerCard: Int = GameConfig.MIN_CARD_PRICE,
     val cardCount: Int,
-    val roomCode: String = ""
+    val roomCode: String = "",
+    val pickedCardIdsCsv: String = ""
 )
 
 @Serializable
